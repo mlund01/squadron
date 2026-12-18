@@ -23,6 +23,7 @@ type Profile struct {
 	URL        string `json:"url"`
 	WorkerID   string `json:"workerId"`
 	PrivateKey string `json:"privateKey"`
+	CAFile     string `json:"caFile,omitempty"`
 }
 
 func ProfilePath(home string) string {

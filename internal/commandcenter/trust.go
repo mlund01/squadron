@@ -14,8 +14,10 @@ const caFileEnv = "SQUADRON_COMMAND_CENTER_CA_FILE"
 
 // TLSClientConfig adds an explicitly configured Command Center CA to the
 // platform trust store. It never disables certificate or hostname checks.
-func TLSClientConfig() (*tls.Config, error) {
-	path := os.Getenv(caFileEnv)
+func TLSClientConfig(path string) (*tls.Config, error) {
+	if path == "" {
+		path = os.Getenv(caFileEnv)
+	}
 	if path == "" {
 		return nil, nil
 	}
@@ -40,8 +42,8 @@ func TLSClientConfig() (*tls.Config, error) {
 	return &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}, nil
 }
 
-func newHTTPClient() (*http.Client, error) {
-	config, err := TLSClientConfig()
+func newHTTPClient(path string) (*http.Client, error) {
+	config, err := TLSClientConfig(path)
 	if err != nil {
 		return nil, err
 	}

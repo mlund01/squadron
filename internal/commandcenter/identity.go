@@ -40,7 +40,7 @@ type pendingEnrollment struct {
 }
 
 func Enroll(ctx context.Context, home, websocketURL, invitation string) (Profile, error) {
-	client, err := newHTTPClient()
+	client, err := newHTTPClient("")
 	if err != nil {
 		return Profile{}, err
 	}
@@ -133,7 +133,14 @@ func EnrollWithHTTPClient(ctx context.Context, home, websocketURL, invitation st
 	if err != nil {
 		return Profile{}, err
 	}
-	profile := Profile{URL: websocketURL, WorkerID: result.WorkerID, PrivateKey: base64.RawStdEncoding.EncodeToString(private)}
+	caFile := os.Getenv(caFileEnv)
+	if caFile != "" {
+		caFile, err = filepath.Abs(caFile)
+		if err != nil {
+			return Profile{}, fmt.Errorf("resolve Command Center CA file: %w", err)
+		}
+	}
+	profile := Profile{URL: websocketURL, WorkerID: result.WorkerID, PrivateKey: base64.RawStdEncoding.EncodeToString(private), CAFile: caFile}
 	return profile, profile.Validate()
 }
 
@@ -158,7 +165,7 @@ type Identity struct {
 }
 
 func NewIdentity(profile Profile) (*Identity, error) {
-	client, err := newHTTPClient()
+	client, err := newHTTPClient(profile.CAFile)
 	if err != nil {
 		return nil, err
 	}

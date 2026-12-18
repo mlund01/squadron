@@ -14,7 +14,7 @@ The connection between a Squadron worker and its Command Center workspace is est
 
 After enrollment, the worker signs a short-lived token request and sends a fresh request proof for each WebSocket connection and worker HTTP call. It reconnects automatically. The enrollment code is not needed again.
 
-The worker connection requires HTTPS and WSS. For local development or a private CA, set `SQUADRON_COMMAND_CENTER_CA_FILE` to a PEM certificate bundle before enrolling or starting the worker. Squadron adds these certificates to the platform trust store and still verifies the server name. The setting must remain available when the worker reconnects.
+The worker connection requires HTTPS and WSS. For local development or a private CA, set `SQUADRON_COMMAND_CENTER_CA_FILE` to a PEM certificate bundle before enrolling the worker. Squadron adds these certificates to the platform trust store and still verifies the server name. The CA file path is saved in the local worker profile so the file must remain available when the worker reconnects.
 
 ## Replace a worker
 

@@ -46,6 +46,7 @@ type Client struct {
 	stores         *store.Bundle
 	version        string
 	workerIdentity *commandcenter.Identity
+	workerCAFile   string
 	httpClient     *http.Client
 	// Successfully acknowledged releases need no retry during this process.
 	releasedMCPGrants sync.Map
@@ -115,13 +116,14 @@ func (c *Client) ConfigureWorkerIdentity(profile commandcenter.Profile) error {
 	if err != nil {
 		return err
 	}
-	tlsConfig, err := commandcenter.TLSClientConfig()
+	tlsConfig, err := commandcenter.TLSClientConfig(profile.CAFile)
 	if err != nil {
 		return err
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = tlsConfig
 	c.workerIdentity = identity
+	c.workerCAFile = profile.CAFile
 	c.httpClient = &http.Client{Timeout: 2 * time.Minute, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return nil
 }
@@ -241,7 +243,7 @@ func (c *Client) connectToURL(url string) error {
 			return fmt.Errorf("authorize Command Center connection: %w", err)
 		}
 	}
-	tlsConfig, err := commandcenter.TLSClientConfig()
+	tlsConfig, err := commandcenter.TLSClientConfig(c.workerCAFile)
 	if err != nil {
 		return fmt.Errorf("Command Center TLS: %w", err)
 	}

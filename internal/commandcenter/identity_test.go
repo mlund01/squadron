@@ -79,7 +79,14 @@ func TestEnrollmentRejectsUntrustedCertificate(t *testing.T) {
 
 func TestEnrollmentTrustsConfiguredCA(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"workerId": "worker-1", "workspaceId": "workspace-1", "selectedProtocolVersion": 1})
+		switch r.URL.Path {
+		case "/internal/worker/enroll":
+			_ = json.NewEncoder(w).Encode(map[string]any{"workerId": "worker-1", "workspaceId": "workspace-1", "selectedProtocolVersion": 1})
+		case "/internal/worker/token":
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "test-access-token", "token_type": "DPoP", "expires_in": 300})
+		default:
+			http.NotFound(w, r)
+		}
 	}))
 	defer server.Close()
 	caPath := t.TempDir() + "/ca.pem"
@@ -88,9 +95,28 @@ func TestEnrollmentTrustsConfiguredCA(t *testing.T) {
 	}
 	t.Setenv("SQUADRON_COMMAND_CENTER_CA_FILE", caPath)
 	workerURL := "wss://" + strings.TrimPrefix(server.URL, "https://") + "/ws"
-	profile, err := Enroll(context.Background(), t.TempDir(), workerURL, "test-invitation")
+	home := t.TempDir()
+	profile, err := Enroll(context.Background(), home, workerURL, "test-invitation")
 	if err != nil || profile.WorkerID != "worker-1" {
 		t.Fatalf("trusted CA enrollment: %#v %v", profile, err)
+	}
+	if profile.CAFile != caPath {
+		t.Fatalf("CA file was not retained in worker profile: %q", profile.CAFile)
+	}
+	if err := Save(home, profile); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SQUADRON_COMMAND_CENTER_CA_FILE", "")
+	profile, err = Load(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := NewIdentity(profile)
+	if err != nil {
+		t.Fatalf("saved worker profile cannot load CA file: %v", err)
+	}
+	if _, err := identity.Headers(context.Background(), http.MethodGet, server.URL+"/ws"); err != nil {
+		t.Fatalf("saved worker profile cannot reach token endpoint: %v", err)
 	}
 }
 

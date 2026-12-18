@@ -40,7 +40,11 @@ type pendingEnrollment struct {
 }
 
 func Enroll(ctx context.Context, home, websocketURL, invitation string) (Profile, error) {
-	return EnrollWithHTTPClient(ctx, home, websocketURL, invitation, &http.Client{Timeout: 15 * time.Second, CheckRedirect: noRedirect})
+	client, err := newHTTPClient()
+	if err != nil {
+		return Profile{}, err
+	}
+	return EnrollWithHTTPClient(ctx, home, websocketURL, invitation, client)
 }
 
 func EnrollWithHTTPClient(ctx context.Context, home, websocketURL, invitation string, client *http.Client) (Profile, error) {
@@ -154,7 +158,11 @@ type Identity struct {
 }
 
 func NewIdentity(profile Profile) (*Identity, error) {
-	return NewIdentityWithHTTPClient(profile, &http.Client{Timeout: 15 * time.Second, CheckRedirect: noRedirect})
+	client, err := newHTTPClient()
+	if err != nil {
+		return nil, err
+	}
+	return NewIdentityWithHTTPClient(profile, client)
 }
 
 func NewIdentityWithHTTPClient(profile Profile, client *http.Client) (*Identity, error) {

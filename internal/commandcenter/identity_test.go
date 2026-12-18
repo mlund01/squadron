@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -67,11 +68,29 @@ func TestEnrollmentRetryKeepsWorkerKeyAndRequestID(t *testing.T) {
 }
 
 func TestEnrollmentRejectsUntrustedCertificate(t *testing.T) {
+	t.Setenv("SQUADRON_COMMAND_CENTER_CA_FILE", "")
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Fatal("untrusted server received enrollment request") }))
 	defer server.Close()
 	workerURL := "wss://" + strings.TrimPrefix(server.URL, "https://") + "/ws"
 	if _, err := Enroll(context.Background(), t.TempDir(), workerURL, "test-invitation"); err == nil {
 		t.Fatal("untrusted certificate accepted")
+	}
+}
+
+func TestEnrollmentTrustsConfiguredCA(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"workerId": "worker-1", "workspaceId": "workspace-1", "selectedProtocolVersion": 1})
+	}))
+	defer server.Close()
+	caPath := t.TempDir() + "/ca.pem"
+	if err := os.WriteFile(caPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SQUADRON_COMMAND_CENTER_CA_FILE", caPath)
+	workerURL := "wss://" + strings.TrimPrefix(server.URL, "https://") + "/ws"
+	profile, err := Enroll(context.Background(), t.TempDir(), workerURL, "test-invitation")
+	if err != nil || profile.WorkerID != "worker-1" {
+		t.Fatalf("trusted CA enrollment: %#v %v", profile, err)
 	}
 }
 

@@ -115,7 +115,14 @@ func (c *Client) ConfigureWorkerIdentity(profile commandcenter.Profile) error {
 	if err != nil {
 		return err
 	}
+	tlsConfig, err := commandcenter.TLSClientConfig()
+	if err != nil {
+		return err
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = tlsConfig
 	c.workerIdentity = identity
+	c.httpClient = &http.Client{Timeout: 2 * time.Minute, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return nil
 }
 
@@ -234,7 +241,13 @@ func (c *Client) connectToURL(url string) error {
 			return fmt.Errorf("authorize Command Center connection: %w", err)
 		}
 	}
-	ws, _, err := websocket.DefaultDialer.Dial(url, headers)
+	tlsConfig, err := commandcenter.TLSClientConfig()
+	if err != nil {
+		return fmt.Errorf("Command Center TLS: %w", err)
+	}
+	dialer := *websocket.DefaultDialer
+	dialer.TLSClientConfig = tlsConfig
+	ws, _, err := dialer.Dial(url, headers)
 	if err != nil {
 		return fmt.Errorf("dial command center: %w", err)
 	}

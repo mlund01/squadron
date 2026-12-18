@@ -36,6 +36,6 @@ Each workspace can enroll one Squadron worker. An administrator creates a one-ti
 
 Run `squadron engage` from the project directory. On first use, Squadron asks for the secure workspace WebSocket URL and one-time enrollment code. It saves its private key and worker ID in `.squadron/command-center.json` with owner-only permissions. The code is not stored after enrollment.
 
-The connection profile is intentionally separate from HCL because the worker signing key is a machine secret. Engage reconnects automatically, exchanges signed proofs for short-lived access tokens, and uses a fresh proof on each connection request. Worker traffic requires HTTPS and WSS; a local HTTP product page cannot enroll a worker until a trusted HTTPS endpoint is configured.
+The connection profile is intentionally separate from HCL because the worker signing key is a machine secret. Engage reconnects automatically, exchanges signed proofs for short-lived access tokens, and uses a fresh proof on each connection request. Worker traffic requires HTTPS and WSS; a local HTTP product page cannot enroll a worker until a trusted HTTPS endpoint is configured. For a private CA, set `SQUADRON_COMMAND_CENTER_CA_FILE` to its PEM certificate bundle in the worker environment.
 
 See [Workspace Connection](/config/command_center) for profile details and the deprecated HCL compatibility block.

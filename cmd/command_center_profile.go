@@ -32,17 +32,28 @@ func ensureCommandCenterProfile() (commandcenter.Profile, error) {
 
 	reader := bufio.NewReader(os.Stdin)
 	fmt.Println("\nConnect this Squadron worker to Command Center.")
-	fmt.Println("Get a one-time enrollment code from the workspace's connection details.")
+	fmt.Println("Copy the one-time setup from the workspace's connection details.")
 
-	url, err := promptRequired(reader, "Command Center secure WebSocket URL")
+	setup, err := promptSecret(reader, "Paste local setup or secure WebSocket URL")
 	if err != nil {
 		return commandcenter.Profile{}, err
 	}
-	invitation, err := promptSecret(reader, "One-time enrollment code")
-	if err != nil {
-		return commandcenter.Profile{}, fmt.Errorf("read enrollment code: %w", err)
+	if strings.HasPrefix(setup, commandcenter.LocalEnrollmentPrefix) {
+		bundle, parseErr := commandcenter.ParseLocalEnrollmentBundle(setup)
+		if parseErr != nil {
+			return commandcenter.Profile{}, parseErr
+		}
+		profile, err = commandcenter.EnrollWithPinnedCertificate(context.Background(), home, bundle.URL, bundle.Invitation, bundle.ServerCertificate)
+	} else {
+		if setup == "" {
+			return commandcenter.Profile{}, fmt.Errorf("secure WebSocket URL is required")
+		}
+		invitation, promptErr := promptSecret(reader, "One-time enrollment code")
+		if promptErr != nil {
+			return commandcenter.Profile{}, fmt.Errorf("read enrollment code: %w", promptErr)
+		}
+		profile, err = commandcenter.Enroll(context.Background(), home, setup, invitation)
 	}
-	profile, err = commandcenter.Enroll(context.Background(), home, url, invitation)
 	if err != nil {
 		return commandcenter.Profile{}, err
 	}

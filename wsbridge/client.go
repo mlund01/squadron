@@ -38,16 +38,17 @@ type runningMission struct {
 
 // Client manages the WebSocket connection from a squadron instance to commander.
 type Client struct {
-	cfg            *config.Config // may be partial until full load succeeds
-	cfgReady       bool           // true when config is fully loaded and validated
-	cfgError       string         // non-empty when config failed to load
-	cfgMu          sync.RWMutex
-	configPath     string
-	stores         *store.Bundle
-	version        string
-	workerIdentity *commandcenter.Identity
-	workerCAFile   string
-	httpClient     *http.Client
+	cfg                     *config.Config // may be partial until full load succeeds
+	cfgReady                bool           // true when config is fully loaded and validated
+	cfgError                string         // non-empty when config failed to load
+	cfgMu                   sync.RWMutex
+	configPath              string
+	stores                  *store.Bundle
+	version                 string
+	workerIdentity          *commandcenter.Identity
+	workerCAFile            string
+	workerServerCertificate string
+	httpClient              *http.Client
 	// Successfully acknowledged releases need no retry during this process.
 	releasedMCPGrants sync.Map
 
@@ -116,7 +117,7 @@ func (c *Client) ConfigureWorkerIdentity(profile commandcenter.Profile) error {
 	if err != nil {
 		return err
 	}
-	tlsConfig, err := commandcenter.TLSClientConfig(profile.CAFile)
+	tlsConfig, err := commandcenter.TLSClientConfig(profile.CAFile, profile.ServerCertificate)
 	if err != nil {
 		return err
 	}
@@ -124,6 +125,7 @@ func (c *Client) ConfigureWorkerIdentity(profile commandcenter.Profile) error {
 	transport.TLSClientConfig = tlsConfig
 	c.workerIdentity = identity
 	c.workerCAFile = profile.CAFile
+	c.workerServerCertificate = profile.ServerCertificate
 	c.httpClient = &http.Client{Timeout: 2 * time.Minute, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return nil
 }
@@ -243,7 +245,7 @@ func (c *Client) connectToURL(url string) error {
 			return fmt.Errorf("authorize Command Center connection: %w", err)
 		}
 	}
-	tlsConfig, err := commandcenter.TLSClientConfig(c.workerCAFile)
+	tlsConfig, err := commandcenter.TLSClientConfig(c.workerCAFile, c.workerServerCertificate)
 	if err != nil {
 		return fmt.Errorf("Command Center TLS: %w", err)
 	}

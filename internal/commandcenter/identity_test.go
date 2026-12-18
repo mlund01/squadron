@@ -2,9 +2,17 @@ package commandcenter
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +22,72 @@ import (
 
 	"github.com/mlund01/squadron-wire/workeridentity"
 )
+
+func localTLSTestServer(t *testing.T, handler http.Handler) (*httptest.Server, string) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "local worker test"},
+		NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour),
+		DNSNames: []string{"localhost"}, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")},
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, cert, cert, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewUnstartedServer(handler)
+	server.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+	server.StartTLS()
+	return server, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+func TestPinnedLocalCertificateEnrollmentAndReconnect(t *testing.T) {
+	t.Setenv("SQUADRON_COMMAND_CENTER_CA_FILE", "")
+	server, certificatePEM := localTLSTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/internal/worker/enroll":
+			_ = json.NewEncoder(w).Encode(map[string]any{"workerId": "worker-1", "selectedProtocolVersion": 1})
+		case "/internal/worker/token":
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "test-access-token", "token_type": "DPoP", "expires_in": 300})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	workerURL := "wss://" + strings.TrimPrefix(server.URL, "https://") + "/ws"
+	home := t.TempDir()
+	profile, err := EnrollWithPinnedCertificate(context.Background(), home, workerURL, "one-time-secret", certificatePEM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(home, profile); err != nil {
+		t.Fatal(err)
+	}
+	profile, err = Load(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := NewIdentity(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := identity.Headers(context.Background(), http.MethodGet, server.URL+"/ws"); err != nil {
+		t.Fatalf("saved certificate did not verify after restart: %v", err)
+	}
+	other, otherCertificatePEM := localTLSTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Error("untrusted server received request") }))
+	defer other.Close()
+	if _, err := EnrollWithPinnedCertificate(context.Background(), t.TempDir(), "wss://"+strings.TrimPrefix(other.URL, "https://")+"/ws", "one-time-secret", certificatePEM); err == nil {
+		t.Fatal("a different local server certificate was accepted")
+	}
+	if _, err := EnrollWithPinnedCertificate(context.Background(), t.TempDir(), "wss://remote.example/ws", "one-time-secret", otherCertificatePEM); err == nil {
+		t.Fatal("pinned certificate was accepted for a remote server")
+	}
+}
 
 func TestEnrollmentRetryKeepsWorkerKeyAndRequestID(t *testing.T) {
 	requests := 0

@@ -40,14 +40,32 @@ type pendingEnrollment struct {
 }
 
 func Enroll(ctx context.Context, home, websocketURL, invitation string) (Profile, error) {
-	client, err := newHTTPClient("")
+	client, err := newHTTPClient("", "")
 	if err != nil {
 		return Profile{}, err
 	}
 	return EnrollWithHTTPClient(ctx, home, websocketURL, invitation, client)
 }
 
+// EnrollWithPinnedCertificate trusts one local server leaf certificate for
+// enrollment and future connections. No OS trust-store change is required.
+func EnrollWithPinnedCertificate(ctx context.Context, home, websocketURL, invitation, certificatePEM string) (Profile, error) {
+	u, err := url.Parse(websocketURL)
+	if err != nil || !isLoopbackHost(u.Hostname()) {
+		return Profile{}, errors.New("pinned certificate enrollment requires a loopback WebSocket URL")
+	}
+	client, err := newHTTPClient("", certificatePEM)
+	if err != nil {
+		return Profile{}, err
+	}
+	return enrollWithHTTPClient(ctx, home, websocketURL, invitation, client, certificatePEM)
+}
+
 func EnrollWithHTTPClient(ctx context.Context, home, websocketURL, invitation string, client *http.Client) (Profile, error) {
+	return enrollWithHTTPClient(ctx, home, websocketURL, invitation, client, "")
+}
+
+func enrollWithHTTPClient(ctx context.Context, home, websocketURL, invitation string, client *http.Client, certificatePEM string) (Profile, error) {
 	if client == nil {
 		return Profile{}, errors.New("HTTP client is required")
 	}
@@ -134,13 +152,16 @@ func EnrollWithHTTPClient(ctx context.Context, home, websocketURL, invitation st
 		return Profile{}, err
 	}
 	caFile := os.Getenv(caFileEnv)
+	if certificatePEM != "" {
+		caFile = ""
+	}
 	if caFile != "" {
 		caFile, err = filepath.Abs(caFile)
 		if err != nil {
 			return Profile{}, fmt.Errorf("resolve Command Center CA file: %w", err)
 		}
 	}
-	profile := Profile{URL: websocketURL, WorkerID: result.WorkerID, PrivateKey: base64.RawStdEncoding.EncodeToString(private), CAFile: caFile}
+	profile := Profile{URL: websocketURL, WorkerID: result.WorkerID, PrivateKey: base64.RawStdEncoding.EncodeToString(private), CAFile: caFile, ServerCertificate: certificatePEM}
 	return profile, profile.Validate()
 }
 
@@ -165,7 +186,7 @@ type Identity struct {
 }
 
 func NewIdentity(profile Profile) (*Identity, error) {
-	client, err := newHTTPClient(profile.CAFile)
+	client, err := newHTTPClient(profile.CAFile, profile.ServerCertificate)
 	if err != nil {
 		return nil, err
 	}

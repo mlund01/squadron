@@ -20,10 +20,11 @@ var ErrNotConfigured = errors.New("command center connection is not configured")
 const profileFileName = "command-center.json"
 
 type Profile struct {
-	URL        string `json:"url"`
-	WorkerID   string `json:"workerId"`
-	PrivateKey string `json:"privateKey"`
-	CAFile     string `json:"caFile,omitempty"`
+	URL               string `json:"url"`
+	WorkerID          string `json:"workerId"`
+	PrivateKey        string `json:"privateKey"`
+	CAFile            string `json:"caFile,omitempty"`
+	ServerCertificate string `json:"serverCertificate,omitempty"`
 }
 
 func ProfilePath(home string) string {
@@ -63,6 +64,14 @@ func (p Profile) Validate() error {
 	}
 	if _, err := workeridentity.ParsePrivateKey(data); err != nil {
 		return fmt.Errorf("command center profile: invalid private key")
+	}
+	if p.ServerCertificate != "" {
+		if p.CAFile != "" || !isLoopbackHost(u.Hostname()) {
+			return fmt.Errorf("command center profile: pinned server certificate is only supported for loopback connections")
+		}
+		if _, err := pinnedCertificatePool(p.ServerCertificate); err != nil {
+			return fmt.Errorf("command center profile: %w", err)
+		}
 	}
 	return nil
 }

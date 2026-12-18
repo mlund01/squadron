@@ -24,8 +24,8 @@ mission "nightly_ingest" {
     }
   }
 
-  commander { model = models.anthropic.claude_sonnet_4 }
-  models = [models.anthropic.claude_sonnet_4]
+  commander { model = models.anthropic.claude_sonnet_5_5 }
+  models = [models.anthropic.claude_sonnet_5_5]
   task "ingest" { objective = "Pull and normalize today's data" }
 }
 ```

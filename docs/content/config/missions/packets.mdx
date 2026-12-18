@@ -68,8 +68,8 @@ A mission opts in by listing the packets it cares about. The same namespace work
 
 ```hcl
 mission "answer_questions" {
-  commander { model = models.anthropic.claude_sonnet_4 }
-  models    = [models.anthropic.claude_haiku_4_5]
+  commander { model = models.anthropic.claude_sonnet_5_5 }
+  models    = [models.anthropic.claude_haiku_5_5]
 
   # Mission-wide packet — available to every task
   packets = [packets.knowledge_base]
@@ -143,8 +143,8 @@ packet "tone_guide" {
 }
 
 mission "support_reply" {
-  commander { model = models.anthropic.claude_sonnet_4 }
-  models    = [models.anthropic.claude_sonnet_4]
+  commander { model = models.anthropic.claude_sonnet_5_5 }
+  models    = [models.anthropic.claude_sonnet_5_5]
   packets   = [packets.playbooks]
 
   scratchpad = true

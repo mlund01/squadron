@@ -37,7 +37,7 @@ docker run -it \
   ghcr.io/mlund01/squadron engage
 ```
 
-- `-it` is required for first-time interactive setup. Squadron asks for the deployed product's WebSocket URL and the workspace runner credential.
+- `-it` is required for first-time interactive setup. Squadron asks for the deployed product's secure WebSocket URL and a one-time enrollment code.
 - Persist `/config/.squadron/`; it contains the protected worker connection profile and mission state.
 - No inbound port is required. The worker connects outbound to the deployed Squadron product.
 
@@ -55,7 +55,7 @@ docker run \
   ghcr.io/mlund01/squadron engage
 ```
 
-Do not bake that file into an image or commit it. It contains the workspace's runner credential.
+Do not bake that file into an image or commit it. It contains the worker's private signing key.
 
 ## Run a Single Mission
 

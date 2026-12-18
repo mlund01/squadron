@@ -60,7 +60,7 @@ packet "kb" {
 	It("rejects a mission that references an unknown packet", func() {
 		hcl := fullBaseHCL() + `
 mission "go" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents   = [agents.test_agent]
   packets = ["does_not_exist"]
 
@@ -84,7 +84,7 @@ packet "kb" {
 }
 
 mission "go" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents   = [agents.test_agent]
   packets = [packets.kb]
 

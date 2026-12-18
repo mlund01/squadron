@@ -954,6 +954,26 @@ func CreateDurableHarness(runtimeStore store.RuntimeStore, runID, commanderSessi
 }
 
 func CreateDurableHarnessWithMaxParallel(runtimeStore store.RuntimeStore, runID, commanderSessionID string, definitions []TaskDefinition, maxParallel int, runAs ...string) (*DurableHarness, error) {
+	identity := ""
+	if len(runAs) > 0 {
+		identity = runAs[0]
+		if identity == "" {
+			return nil, fmt.Errorf("run identity is required")
+		}
+	}
+	return createDurableHarness(runtimeStore, runID, commanderSessionID, definitions, maxParallel, identity, "")
+}
+
+// CreateDurableHarnessWithConnectorGrant persists the selected identity and
+// its private connector capability before any mission work starts.
+func CreateDurableHarnessWithConnectorGrant(runtimeStore store.RuntimeStore, runID, commanderSessionID string, definitions []TaskDefinition, maxParallel int, runAs, grant string) (*DurableHarness, error) {
+	if runAs == "" {
+		return nil, fmt.Errorf("run identity is required")
+	}
+	return createDurableHarness(runtimeStore, runID, commanderSessionID, definitions, maxParallel, runAs, grant)
+}
+
+func createDurableHarness(runtimeStore store.RuntimeStore, runID, commanderSessionID string, definitions []TaskDefinition, maxParallel int, runAs, grant string) (*DurableHarness, error) {
 	if runtimeStore == nil {
 		return nil, fmt.Errorf("durable store is required")
 	}
@@ -961,12 +981,8 @@ func CreateDurableHarnessWithMaxParallel(runtimeStore store.RuntimeStore, runID,
 	if err != nil {
 		return nil, err
 	}
-	if len(runAs) > 0 {
-		if runAs[0] == "" {
-			return nil, fmt.Errorf("run identity is required")
-		}
-		inner.runAs = runAs[0]
-	}
+	inner.runAs = runAs
+	inner.mcpExecutionGrant = grant
 	checkpoint := inner.Checkpoint()
 	events := []Event{{
 		RunID:      runID,
@@ -1013,6 +1029,14 @@ func (h *DurableHarness) Snapshot() Snapshot {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return h.inner.Snapshot()
+}
+
+// MCPExecutionGrant returns the persisted broker capability without exposing it
+// through the public commander snapshot.
+func (h *DurableHarness) MCPExecutionGrant() string {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.inner.Checkpoint().MCPExecutionGrant
 }
 
 // Start durably starts the run and publishes its initial ready set.

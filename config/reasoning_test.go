@@ -46,20 +46,21 @@ func TestModelSupportsReasoning_FromRegistry(t *testing.T) {
 		{ProviderAnthropic, "claude-haiku-4-5-20251001", true},
 		{ProviderAnthropic, "claude-3-5-sonnet-20241022", false},
 		{ProviderAnthropic, "claude-3-5-haiku-20241022", false},
-		// OpenAI — o3/o4/gpt-5 family flagged; o1 and gpt-4* are not.
-		{ProviderOpenAI, "o3", true},
-		{ProviderOpenAI, "o3-mini", true},
-		{ProviderOpenAI, "o4-mini", true},
-		{ProviderOpenAI, "gpt-5", true},
+		// Current GPT-6 and supported GPT-5 models expose reasoning.
+		{ProviderOpenAI, "gpt-6.3-astra", true},
+		{ProviderOpenAI, "gpt-6.2-sol", true},
+		{ProviderOpenAI, "gpt-6-luna", true},
 		{ProviderOpenAI, "gpt-5.5-pro", true},
+		{ProviderOpenAI, "gpt-5", false},
 		{ProviderOpenAI, "o1", false},
 		{ProviderOpenAI, "o1-mini", false},
 		{ProviderOpenAI, "gpt-4o", false},
 		{ProviderOpenAI, "gpt-4.1", false},
-		// Gemini — 2.5+/3.x flagged; 2.0 and 1.5 are not.
-		{ProviderGemini, "gemini-2.5-pro", true},
-		{ProviderGemini, "gemini-2.5-flash", true},
+		// Current Gemini models expose thinking; retired models do not resolve.
+		{ProviderGemini, "gemini-4-neon", true},
+		{ProviderGemini, "gemini-3.8-flash", true},
 		{ProviderGemini, "gemini-3.1-pro-preview", true},
+		{ProviderGemini, "gemini-2.5-pro", false},
 		{ProviderGemini, "gemini-2.0-flash", false},
 		{ProviderGemini, "gemini-1.5-pro", false},
 		// Ollama — empty registry, every lookup is false.
@@ -94,6 +95,26 @@ func TestModelInfoByAPIName_RegistryConsistency(t *testing.T) {
 			if got.Reasoning != info.Reasoning {
 				t.Errorf("%s/%s: reverse lookup Reasoning = %v, want %v", provider, hclKey, got.Reasoning, info.Reasoning)
 			}
+		}
+	}
+}
+
+func TestCurrentModelLimits(t *testing.T) {
+	cases := []struct {
+		provider Provider
+		key      string
+		context  int
+		output   int
+	}{
+		{ProviderOpenAI, "gpt_6_2_sol", 1_050_000, 128_000},
+		{ProviderAnthropic, "claude_haiku_5_5", 1_000_000, 128_000},
+		{ProviderGemini, "gemini_4_hydrogen", 1_048_576, 65_536},
+		{ProviderGemini, "gemini_3_8_flash", 1_048_576, 65_536},
+	}
+	for _, tc := range cases {
+		info := SupportedModels[tc.provider][tc.key]
+		if info.ContextWindow != tc.context || info.MaxOutputTokens != tc.output {
+			t.Errorf("%s/%s limits = %d/%d, want %d/%d", tc.provider, tc.key, info.ContextWindow, info.MaxOutputTokens, tc.context, tc.output)
 		}
 	}
 }

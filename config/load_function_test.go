@@ -38,7 +38,7 @@ skill "s" {
 			"persona.md": "stoic",
 			"config.hcl": minimalVarsHCL() + minimalModelHCL() + `
 agent "custom" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = load("./persona.md")
   tools       = [builtins.http.get]
 }
@@ -54,7 +54,7 @@ agent "custom" {
 			"helper.md": "helper body",
 			"config.hcl": minimalVarsHCL() + minimalModelHCL() + `
 agent "custom" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "helpful"
 
   skill "helper" {

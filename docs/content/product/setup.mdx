@@ -30,12 +30,12 @@ An administrator creates a workspace with:
 - An optional repository URL
 - A default branch, normally `main`
 
-Each workspace receives a worker credential. Treat it as a secret: it connects exactly one Squadron worker to exactly one workspace. The workspace shows as disconnected until that worker enrolls and maintains its connection.
+Each workspace can enroll one Squadron worker. An administrator creates a one-time enrollment code that expires after 10 minutes. The worker generates its own signing key and registers its public key with Command Center. The workspace shows as disconnected until that worker connects.
 
 ## Connect the worker
 
-Run `squadron engage` from the project directory. On first use, Squadron asks for the workspace WebSocket URL and runner credential, then stores them in `.squadron/command-center.json` with owner-only permissions.
+Run `squadron engage` from the project directory. On first use, Squadron asks for the secure workspace WebSocket URL and one-time enrollment code. It saves its private key and worker ID in `.squadron/command-center.json` with owner-only permissions. The code is not stored after enrollment.
 
-The connection profile is intentionally separate from HCL because the worker credential is a machine secret. Current Engage workers reconnect continuously and derive their workspace identity from that credential.
+The connection profile is intentionally separate from HCL because the worker signing key is a machine secret. Engage reconnects automatically, exchanges signed proofs for short-lived access tokens, and uses a fresh proof on each connection request. Worker traffic requires HTTPS and WSS; a local HTTP product page cannot enroll a worker until a trusted HTTPS endpoint is configured.
 
 See [Workspace Connection](/config/command_center) for profile details and the deprecated HCL compatibility block.

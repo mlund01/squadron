@@ -17,4 +17,16 @@ jobs:
           go-version: "1.25"
 
       - name: Run tests
-        run: go test ./...
+        id: tests
+        run: go test -json ./... > "${RUNNER_TEMP}/go-test.json"
+
+      - name: Summarize harness contracts
+        if: always()
+        run: python3 scripts/harness_regression.py --input "${RUNNER_TEMP}/go-test.json" --test-exit-code "${{ steps.tests.outcome == 'success' && '0' || '1' }}" --test-command "go test -json ./..." --output-dir "${RUNNER_TEMP}/harness-regression"
+
+      - name: Upload harness contract report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: harness-contracts
+          path: ${{ runner.temp }}/harness-regression/

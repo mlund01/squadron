@@ -180,7 +180,7 @@ tool "weather" {
   url = "https://wttr.in/${inputs.city}?format=3"
 }
 agent "tooluser" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Test"
   tools       = [builtins.http.get, tools.weather]
 }

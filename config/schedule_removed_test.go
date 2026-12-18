@@ -12,7 +12,7 @@ import (
 func TestWorkerRejectsLegacyScheduleBlocks(t *testing.T) {
 	hcl := fullBaseHCL() + `
 mission "legacy_schedule" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents = [agents.test_agent]
   schedule { cron = "0 9 * * *" }
   task "work" { objective = "Do work" }

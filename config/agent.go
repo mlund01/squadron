@@ -227,7 +227,7 @@ func (a *Agent) Validate() error {
 
 // ResolveModel finds the Model config that matches this agent's model key
 func (a *Agent) ResolveModel(models []Model) (*Model, string, error) {
-	// a.Model is the model key (e.g., "claude_sonnet_4" or "gemma4_26b")
+	// a.Model is the model key (e.g., "claude_sonnet_5_5" or "gemma4_26b")
 	// Search all model configs for one that has this key available
 	for i := range models {
 		m := &models[i]

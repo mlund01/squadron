@@ -102,14 +102,14 @@ func TestConfigToInstanceConfig_AgentMetadata(t *testing.T) {
 	cfg := &config.Config{
 		Agents: []config.Agent{{
 			Name:        "researcher",
-			Model:       "claude_sonnet_4",
+			Model:       "claude_sonnet_4_6",
 			Personality: "Curious and rigorous.",
 			Role:        "Investigates difficult questions.",
 			Tools:       []string{"builtins.http.get"},
 		}},
 		Missions: []config.Mission{{
 			Name:      "report",
-			Commander: &config.MissionCommander{Model: "claude_sonnet_4"},
+			Commander: &config.MissionCommander{Model: "claude_sonnet_4_6"},
 			Source:    &config.ConfigSource{Path: "missions/report.hcl", StartLine: 7, EndLine: 19, Content: `mission "report" {}`, FileRevision: "abc123"},
 		}},
 	}

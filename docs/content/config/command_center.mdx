@@ -4,46 +4,21 @@ title: Workspace Connection
 
 # Workspace Connection
 
-> **Deprecated configuration block:** Current versions of `squadron engage` obtain the product URL and worker credential from the local connection profile. They do not use `command_center` HCL for the active worker connection.
+The connection between a Squadron worker and its Command Center workspace is established outside HCL. One worker can enroll in each workspace.
 
-The `command_center` block remains parseable for compatibility with older projects:
+## Enroll a worker
 
-```hcl
-command_center {
-  url                = "wss://squadron.example.com/ws"
-  instance_name      = "production"
-  auto_reconnect     = true
-  reconnect_interval = 10
-}
-```
+1. In the product, create a workspace and select **Connect runner**. Copy the secure WebSocket URL and one-time enrollment code. The code expires after 10 minutes and is shown once.
+2. Run `squadron engage` from the project directory. Enter the URL and code when prompted.
+3. Squadron generates a P-256 signing key locally, sends only its public key to Command Center, and saves the private key and worker ID in `.squadron/command-center.json` with owner-only permissions.
 
-Do not put a worker credential in HCL. The credential is a machine secret and is deliberately stored outside source-controlled configuration.
+After enrollment, the worker signs a short-lived token request and sends a fresh request proof for each WebSocket connection and worker HTTP call. It reconnects automatically. The enrollment code is not needed again.
 
-## Current connection setup
+The worker connection requires HTTPS and WSS. For local development, configure a trusted HTTPS endpoint before enrolling a worker.
 
-Run:
+## Replace a worker
 
-```bash
-squadron engage
-```
-
-On the first interactive run for a project, Squadron asks for:
-
-- The WebSocket URL shown in the workspace's connection details
-- The workspace runner credential
-
-It saves those values to `.squadron/command-center.json` with owner-only file permissions. Subsequent background and system-service starts reuse that profile.
-
-Each workspace has one worker credential and one connected Squadron worker. Use separate project directories and connection profiles for separate workspaces.
-
-## Legacy fields
-
-| Field | Type | Description |
-|---|---|---|
-| `url` | string | WebSocket URL used by older worker versions. |
-| `instance_name` | string | Legacy worker display name. Current shared deployments derive the workspace identity from the credential. |
-| `auto_reconnect` | bool | Legacy reconnect switch. Current Engage workers reconnect continuously. |
-| `reconnect_interval` | number | Legacy retry interval in seconds. |
+An administrator revokes the current worker from its connection details, then creates a new enrollment code. Revocation invalidates access tokens and closes the current connection. Keep the private key file out of source control and container images.
 
 ## See also
 

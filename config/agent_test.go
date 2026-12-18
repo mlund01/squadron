@@ -25,7 +25,7 @@ var _ = Describe("Agent", func() {
 		It("loads an agent whose tools include builtins.utils.current_time and builds the tools map", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "clock" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Concise"
   role        = "Time teller"
   tools       = [builtins.utils.current_time]
@@ -47,7 +47,7 @@ agent "clock" {
 		It("parses an explicit managed-agent memory policy", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "helper" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Helpful"
   memory {
     mode           = "persistent"
@@ -77,7 +77,7 @@ agent "helper" {
 
 		It("retains the exact source from the loaded file even after disk changes", func() {
 			rawAgent := `agent "helper" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Helpful" # original comment
 }`
 			_, path := writeFixture("agents.hcl", minimalVarsHCL()+minimalModelHCL()+"\n"+rawAgent)
@@ -94,7 +94,7 @@ agent "helper" {
 		It("parses an agent with model reference and internal tools", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "helper" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Friendly and precise"
   tools       = [builtins.http.get, builtins.http.post]
 }
@@ -104,7 +104,7 @@ agent "helper" {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg.Agents).To(HaveLen(1))
 			Expect(cfg.Agents[0].Name).To(Equal("helper"))
-			Expect(cfg.Agents[0].Model).To(Equal("claude_sonnet_4"))
+			Expect(cfg.Agents[0].Model).To(Equal("claude_sonnet_4_6"))
 			Expect(cfg.Agents[0].Personality).To(Equal("Friendly and precise"))
 			Expect(cfg.Agents[0].Tools).To(ConsistOf("builtins.http.get", "builtins.http.post"))
 		})
@@ -112,7 +112,7 @@ agent "helper" {
 		It("parses the agent role", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "helper" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Friendly"
   role        = "Answers product questions"
   tools       = [builtins.http.get]
@@ -129,7 +129,7 @@ agent "helper" {
 		It("parses an agent with pruning block", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "pruned" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Efficient"
   tools       = [builtins.http.get]
   pruning {
@@ -149,7 +149,7 @@ agent "pruned" {
 		It("parses an agent with compaction block", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "compacted" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Concise"
   compaction {
     token_limit    = 5000
@@ -168,7 +168,7 @@ agent "compacted" {
 		It("parses an agent with no tools", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "toolless" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Thoughtful"
 }
 `
@@ -181,7 +181,7 @@ agent "toolless" {
 		It("defaults pruning accessors to 0 when no pruning block", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "no_pruning" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Simple"
   tools       = [builtins.http.get]
 }
@@ -197,7 +197,7 @@ agent "no_pruning" {
 		It("parses an agent with tool_response block", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "limited" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Careful"
   tools       = [builtins.http.get]
   tool_response {
@@ -216,7 +216,7 @@ agent "limited" {
 		It("defaults tool response to 16000 tokens when no block", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "default_limits" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Simple"
   tools       = [builtins.http.get]
 }
@@ -231,7 +231,7 @@ agent "default_limits" {
 		It("clamps tool response to hard max", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "huge_limit" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Greedy"
   tools       = [builtins.http.get]
   tool_response {
@@ -250,7 +250,7 @@ agent "huge_limit" {
 		It("accepts agent with valid internal plugin tool references", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "valid_tools" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Helper"
   tools       = [builtins.http.get, builtins.http.post, builtins.http.put]
 }
@@ -264,7 +264,7 @@ agent "valid_tools" {
 		It("accepts all HTTP plugin tools", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "http_all" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "API master"
   tools       = [builtins.http.get, builtins.http.post, builtins.http.put, builtins.http.patch, builtins.http.delete]
 }
@@ -278,7 +278,7 @@ agent "http_all" {
 		It("accepts builtins.http.all reference", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "all_http" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "HTTP master"
   tools       = [builtins.http.all]
 }
@@ -292,7 +292,7 @@ agent "all_http" {
 
 	Describe("ResolveModel", func() {
 		It("resolves model key to the correct provider and model", func() {
-			agent := config.Agent{Model: "claude_sonnet_4"}
+			agent := config.Agent{Model: "claude_sonnet_4_6"}
 			models := []config.Model{
 				{
 					Name:     "anthropic",
@@ -303,7 +303,7 @@ agent "all_http" {
 			m, actualModel, err := agent.ResolveModel(models)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(m.Name).To(Equal("anthropic"))
-			Expect(actualModel).To(Equal("claude-sonnet-4-20250514"))
+			Expect(actualModel).To(Equal("claude-sonnet-4-6"))
 		})
 
 		It("returns error for unknown model key", func() {

@@ -56,19 +56,19 @@ tools that are always granted to its executor.
 ```hcl
 mission "research" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_5_5
   }
 
   models = [
-    models.anthropic.claude_haiku_4_5,
-    models.openai.gpt_5,
+    models.anthropic.claude_haiku_5_5,
+    models.openai.gpt_6_2_sol,
   ]
 
   tools = [plugins.search.all]
 
   task "collect" {
     objective = "Collect relevant source material"
-    models    = [models.anthropic.claude_haiku_4_5]
+    models    = [models.anthropic.claude_haiku_5_5]
     tools     = [mcp.filesystem.read_file]
   }
 
@@ -235,7 +235,7 @@ Every task attempt returns a small validated envelope:
     "runId": "run_...",
     "taskName": "collect",
     "attemptId": "run_...:collect:1",
-    "model": "models.anthropic.claude_haiku_4_5",
+    "model": "models.anthropic.claude_haiku_5_5",
     "runAs": "user:...",
     "configurationVersion": "sha256:..."
   }

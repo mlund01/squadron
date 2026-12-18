@@ -11,8 +11,8 @@ It ships as a single Go binary, runs on macOS / Linux / Windows, and is MIT-lice
 
 ```hcl
 mission "research" {
-  commander { model = models.anthropic.claude_sonnet_4 }
-  models    = [models.anthropic.claude_sonnet_4]
+  commander { model = models.anthropic.claude_sonnet_5_5 }
+  models    = [models.anthropic.claude_sonnet_5_5]
 
   task "gather" {
     objective = "Find the top 5 papers on ${inputs.topic}"

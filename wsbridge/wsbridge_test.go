@@ -438,18 +438,18 @@ func TestConfigConversion(t *testing.T) {
 			{Name: "m2", Provider: "openai", APIKey: "k"},
 		},
 		Agents: []config.Agent{
-			{Name: "agent1", Model: "claude_sonnet_4", Tools: []string{"tool1", "tool2"}},
+			{Name: "agent1", Model: "claude_sonnet_4_6", Tools: []string{"tool1", "tool2"}},
 		},
 		Missions: []config.Mission{
 			{
 				Name:      "mission1",
 				Commander: &config.MissionCommander{Model: "m1"},
-				Models:    []string{"claude_sonnet_4"},
+				Models:    []string{"claude_sonnet_4_6"},
 				Inputs: []config.MissionInput{
 					{Name: "query", Type: "string", Description: "Search query"},
 				},
 				Tasks: []config.Task{
-					{Name: "task1", Models: []string{"claude_sonnet_4"}, DependsOn: []string{}},
+					{Name: "task1", Models: []string{"claude_sonnet_4_6"}, DependsOn: []string{}},
 					{Name: "task2", DependsOn: []string{"task1"}},
 				},
 			},

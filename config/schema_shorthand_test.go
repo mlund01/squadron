@@ -147,7 +147,7 @@ tool "geo" {
 		It("parses output fields via shorthand attribute", func() {
 			hcl := fullBaseHCL() + `
 mission "research" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents = [agents.test_agent]
   task "gather" {
     objective = "Gather data"
@@ -178,7 +178,7 @@ mission "research" {
 		It("shorthand output and verbose output block produce the same OutputField structs", func() {
 			shorthand := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents = [agents.test_agent]
   task "t" {
     objective = "Do"
@@ -190,7 +190,7 @@ mission "m" {
 `
 			verbose := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents = [agents.test_agent]
   task "t" {
     objective = "Do"
@@ -218,7 +218,7 @@ mission "m" {
 		It("parses list output field", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents = [agents.test_agent]
   task "t" {
     objective = "Do"
@@ -246,7 +246,7 @@ mission "m" {
 		It("parses schema fields via shorthand attribute", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents = [agents.test_agent]
   dataset "items" {
     schema = {
@@ -282,7 +282,7 @@ mission "m" {
 		It("shorthand schema and verbose schema block produce the same fields", func() {
 			shorthand := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents = [agents.test_agent]
   dataset "items" {
     schema = {
@@ -294,7 +294,7 @@ mission "m" {
 `
 			verbose := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents = [agents.test_agent]
   dataset "items" {
     schema {
@@ -326,7 +326,7 @@ mission "m" {
 		It("parses inputs via shorthand attribute", func() {
 			hcl := fullBaseHCL() + `
 mission "triage" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents = [agents.test_agent]
   inputs = {
     complaint = string("The original complaint", true)
@@ -354,7 +354,7 @@ mission "triage" {
 		It("parses mission input with default value", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents = [agents.test_agent]
   inputs = {
     severity  = string("Severity level", { default = "high" })
@@ -379,7 +379,7 @@ mission "m" {
 		It("parses mission input with protected = true flag", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents = [agents.test_agent]
   inputs = {
     api_key = string("OpenAI API key", { protected = true })
@@ -400,7 +400,7 @@ mission "m" {
 		It("parses a file-typed mission input via shorthand", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents = [agents.test_agent]
   inputs = {
     document = file("The document to analyze", true)
@@ -422,7 +422,7 @@ mission "m" {
 		It("shorthand inputs and verbose input blocks produce equivalent results", func() {
 			shorthand := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents = [agents.test_agent]
   inputs = {
     target = string("Target URL", true)
@@ -433,7 +433,7 @@ mission "m" {
 `
 			verbose := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents = [agents.test_agent]
   input "target" {
     type        = "string"

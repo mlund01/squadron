@@ -12,7 +12,7 @@ var _ = Describe("Reasoning HCL parsing", func() {
 		It("parses a valid level", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "test_agent" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Helpful"
   reasoning   = "high"
   tools       = [builtins.http.get]
@@ -28,7 +28,7 @@ agent "test_agent" {
 		It("normalizes case during validation", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "test_agent" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Helpful"
   reasoning   = "MEDIUM"
   tools       = [builtins.http.get]
@@ -43,7 +43,7 @@ agent "test_agent" {
 		It("rejects an invalid value", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "test_agent" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Helpful"
   reasoning   = "extreme"
   tools       = [builtins.http.get]
@@ -68,10 +68,10 @@ agent "test_agent" {
 			hcl := fullBaseHCL() + `
 mission "test_mission" {
   commander {
-    model     = models.anthropic.claude_sonnet_4
+    model     = models.anthropic.claude_sonnet_4_6
     reasoning = "high"
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "only_task" {
     objective = "Do something"
   }
@@ -88,10 +88,10 @@ mission "test_mission" {
 			hcl := fullBaseHCL() + `
 mission "test_mission" {
   commander {
-    model     = models.anthropic.claude_sonnet_4
+    model     = models.anthropic.claude_sonnet_4_6
     reasoning = "extreme"
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "only_task" {
     objective = "Do something"
   }

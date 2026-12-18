@@ -86,7 +86,7 @@ model "anthropic" {
 func minimalAgentHCL() string {
 	return `
 agent "test_agent" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Helpful"
   tools       = [builtins.http.get]
 }

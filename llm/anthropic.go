@@ -14,6 +14,34 @@ type AnthropicProvider struct {
 	client *anthropic.Client
 }
 
+func anthropicUsesAdaptiveThinking(model string) bool {
+	switch model {
+	case "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5":
+		return true
+	default:
+		return false
+	}
+}
+
+func configureAnthropicThinking(params *anthropic.MessageNewParams, req *ChatRequest) {
+	if req.Reasoning == "" {
+		return
+	}
+	if anthropicUsesAdaptiveThinking(req.Model) {
+		// Claude 5 rejects manual budgets. Effort controls adaptive thinking.
+		params.Thinking = anthropic.ThinkingConfigParamUnion{OfAdaptive: &anthropic.ThinkingConfigAdaptiveParam{}}
+		params.OutputConfig = anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffort(req.Reasoning)}
+		return
+	}
+	// Legacy manual thinking requires budget_tokens < max_tokens.
+	if budget := anthropicBudgetTokens(req.Reasoning); budget > 0 {
+		if params.MaxTokens < budget+8192 {
+			params.MaxTokens = budget + 8192
+		}
+		params.Thinking = anthropic.ThinkingConfigParamOfEnabled(budget)
+	}
+}
+
 func NewAnthropicProvider(apiKey, baseURL string) *AnthropicProvider {
 	opts := []option.RequestOption{option.WithAPIKey(apiKey)}
 	if baseURL != "" {
@@ -31,27 +59,13 @@ func (p *AnthropicProvider) Chat(ctx context.Context, req *ChatRequest) (*ChatRe
 		maxTokens = 8192
 	}
 
-	// Extended thinking: budget_tokens must be < max_tokens, so clamp upward
-	// when needed. Anthropic also requires temperature=1 and rejects
-	// top_p/top_k when thinking is on; we don't set those today, but any
-	// future code that does must skip them when params.Thinking is set.
-	var thinkingBudget int64
-	if req.Reasoning != "" {
-		thinkingBudget = anthropicBudgetTokens(req.Reasoning)
-		if thinkingBudget > 0 && maxTokens < thinkingBudget+8192 {
-			maxTokens = thinkingBudget + 8192
-		}
-	}
-
 	params := anthropic.MessageNewParams{
 		Model:     anthropic.Model(req.Model),
 		MaxTokens: maxTokens,
 		Messages:  msgs,
 	}
 
-	if thinkingBudget > 0 {
-		params.Thinking = anthropic.ThinkingConfigParamOfEnabled(thinkingBudget)
-	}
+	configureAnthropicThinking(&params, req)
 
 	if len(systemPrompts) > 0 {
 		params.System = systemPrompts
@@ -132,23 +146,13 @@ func (p *AnthropicProvider) ChatStream(ctx context.Context, req *ChatRequest) (<
 		maxTokens = 8192
 	}
 
-	var thinkingBudget int64
-	if req.Reasoning != "" {
-		thinkingBudget = anthropicBudgetTokens(req.Reasoning)
-		if thinkingBudget > 0 && maxTokens < thinkingBudget+8192 {
-			maxTokens = thinkingBudget + 8192
-		}
-	}
-
 	params := anthropic.MessageNewParams{
 		Model:     anthropic.Model(req.Model),
 		MaxTokens: maxTokens,
 		Messages:  msgs,
 	}
 
-	if thinkingBudget > 0 {
-		params.Thinking = anthropic.ThinkingConfigParamOfEnabled(thinkingBudget)
-	}
+	configureAnthropicThinking(&params, req)
 
 	if len(systemPrompts) > 0 {
 		params.System = systemPrompts

@@ -19,7 +19,7 @@ memory "research" {
   description = "Research docs"
 }
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   memories  = [memories.research]
   task "t" { objective = "go" }
@@ -38,7 +38,7 @@ mission "m" {
 			hcl := fullBaseHCL() + `
 memory "research" {}
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   task "t" { objective = "go" }
 }
@@ -76,7 +76,7 @@ memory "analyze" {
   description = "shared"
 }
 mission "analyze" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   task "t" { objective = "go" }
 }
@@ -92,7 +92,7 @@ mission "analyze" {
 		It("gives a clear error when a mission references an unknown shared memory", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   memories  = [memories.does_not_exist]
   task "t" { objective = "go" }
@@ -114,7 +114,7 @@ memory "research" {
   editable    = true
 }
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   task "t" { objective = "go" }
 }
@@ -131,7 +131,7 @@ memory "research" {
   path        = "./data"
 }
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   task "t" { objective = "go" }
 }
@@ -146,8 +146,8 @@ mission "m" {
 		It("parses schema and retention with access declared on tasks", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
-  models = [models.anthropic.claude_sonnet_4]
+  commander { model = models.anthropic.claude_sonnet_4_6 }
+  models = [models.anthropic.claude_sonnet_4_6]
   memory {
     description = "Findings"
     retention_days = 30
@@ -202,8 +202,8 @@ mission "m" {
 		It("rejects task grants without a mission memory policy", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
-  models = [models.anthropic.claude_sonnet_4]
+  commander { model = models.anthropic.claude_sonnet_4_6 }
+  models = [models.anthropic.claude_sonnet_4_6]
   task "research" {
     objective = "go"
     memory_access = "read_write"
@@ -218,8 +218,8 @@ mission "m" {
 		It("rejects unsupported task memory access", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
-  models = [models.anthropic.claude_sonnet_4]
+  commander { model = models.anthropic.claude_sonnet_4_6 }
+  models = [models.anthropic.claude_sonnet_4_6]
   memory {
     description = "Findings"
     retention_days = 30
@@ -239,8 +239,8 @@ mission "m" {
 		It("rejects obsolete memory-level task grants", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
-  models = [models.anthropic.claude_sonnet_4]
+  commander { model = models.anthropic.claude_sonnet_4_6 }
+  models = [models.anthropic.claude_sonnet_4_6]
   memory {
     description = "Findings"
     read_tasks = ["research"]
@@ -256,7 +256,7 @@ mission "m" {
 		It("parses a memory block with a description", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   memory {
     description = "Long-term notes"
@@ -275,7 +275,7 @@ mission "m" {
 		It("requires a description", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   memory {}
   task "t" { objective = "go" }
@@ -289,7 +289,7 @@ mission "m" {
 		It("rejects two memory blocks on the same mission", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   memory { description = "a" }
   memory { description = "b" }
@@ -305,7 +305,7 @@ mission "m" {
 		It("rejects a `path` attribute", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   memory { description = "x"; path = "./x" }
   task "t" { objective = "go" }
@@ -321,7 +321,7 @@ mission "m" {
 		It("defaults to false when not set", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   task "t" { objective = "go" }
 }
@@ -335,7 +335,7 @@ mission "m" {
 		It("accepts scratchpad = true", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   scratchpad = true
   task "t" { objective = "go" }
@@ -353,7 +353,7 @@ mission "m" {
 		It("allows both", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   memory     { description = "long-term" }
   scratchpad = true
@@ -372,7 +372,7 @@ mission "m" {
 		It("rejects the old `folder { ... }` block with a pointer at the new syntax", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   folder { path = "./x" }
   task "t" { objective = "go" }
@@ -387,7 +387,7 @@ mission "m" {
 		It("rejects the old `run_folder { ... }` block", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   run_folder { base = "./x" }
   task "t" { objective = "go" }
@@ -405,7 +405,7 @@ mission "m" {
 		It("points at the new memory DSL when rejecting the old `folder { ... }` block", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   folder { path = "./x" }
   task "t" { objective = "go" }
@@ -421,7 +421,7 @@ mission "m" {
 			hcl := fullBaseHCL() + `
 memory "ref" { description = "x" }
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agents    = [agents.test_agent]
   folders   = [memories.ref]
   task "t" { objective = "go" }

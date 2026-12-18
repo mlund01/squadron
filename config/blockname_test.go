@@ -32,7 +32,7 @@ model "Anthropic" {
 		It("rejects a hyphen in an agent name", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "test-agent" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Helpful"
   tools       = [builtins.http.get]
 }
@@ -60,7 +60,7 @@ storage {
 			hcl := fullBaseHCL() + `
 mission "good_mission" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents = [agents.test_agent]
 
@@ -79,7 +79,7 @@ mission "good_mission" {
 			hcl := fullBaseHCL() + `
 mission "Bad-Mission" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents = [agents.test_agent]
 
@@ -97,7 +97,7 @@ mission "Bad-Mission" {
 			hcl := fullBaseHCL() + `
 mission "good_mission" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents = [agents.test_agent]
 
@@ -120,11 +120,11 @@ mission "good_mission" {
 			hcl := fullBaseHCL() + `
 mission "good_mission" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
 
   agent "Bad-Local" {
-    model       = models.anthropic.claude_sonnet_4
+    model       = models.anthropic.claude_sonnet_4_6
     personality = "Helpful"
     tools       = [builtins.http.get]
   }
@@ -175,16 +175,16 @@ packet "Bad-Packet" {
 		It("accepts lowercase, digits, and underscores", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "agent_2" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Helpful"
   tools       = [builtins.http.get]
 }
 
 mission "pipeline_v2" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
 
   task "step_1" {
     objective = "First step"

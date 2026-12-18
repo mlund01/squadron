@@ -1,11 +1,17 @@
 package llm
 
+import "time"
+
 // ModelPricing holds per-million-token costs for a model.
 type ModelPricing struct {
 	Input      float64 // Cost per 1M input tokens
 	Output     float64 // Cost per 1M output tokens
 	CacheRead  float64 // Cost per 1M cached input tokens (prompt cache hit)
 	CacheWrite float64 // Cost per 1M cache write tokens (prompt cache creation)
+	// Some providers price the entire request at a higher rate once the
+	// combined input (including cached tokens) exceeds a threshold.
+	HighContextThreshold int
+	HighContext          *ModelPricing
 }
 
 // TurnCost holds the computed cost for a single LLM turn.
@@ -22,6 +28,9 @@ func ComputeTurnCost(pricing *ModelPricing, inputTokens, outputTokens, cacheRead
 	if pricing == nil {
 		return TurnCost{}
 	}
+	if pricing.HighContext != nil && inputTokens+cacheReadTokens+cacheWriteTokens > pricing.HighContextThreshold {
+		pricing = pricing.HighContext
+	}
 	cost := TurnCost{
 		InputCost:      float64(inputTokens) / 1_000_000 * pricing.Input,
 		OutputCost:     float64(outputTokens) / 1_000_000 * pricing.Output,
@@ -35,8 +44,19 @@ func ComputeTurnCost(pricing *ModelPricing, inputTokens, outputTokens, cacheRead
 // DefaultPricing contains hardcoded pricing for known models.
 // Keyed by the API model name. Prices are per 1M tokens.
 // Sources: platform.claude.com/docs/en/about-claude/pricing, developers.openai.com/api/docs/pricing
-// Last verified: April 2026
+// Newest entries verified: December 2026. Older entries retain their original
+// verification dates below. Estimates use standard processing and 5-minute
+// Anthropic or 30-minute OpenAI cache writes where applicable.
 var DefaultPricing = map[string]*ModelPricing{
+	// === Anthropic (verified December 2026) ===
+	"claude-fable-5-2":  {Input: 8, Output: 40, CacheRead: 0.2, CacheWrite: 10},
+	"claude-opus-5-5":   {Input: 4, Output: 20, CacheRead: 0.2, CacheWrite: 5},
+	"claude-sonnet-5-5": {Input: 2, Output: 10, CacheRead: 0.1, CacheWrite: 2.5},
+	"claude-haiku-5-5": {
+		Input: 0.1, Output: 0.5, CacheRead: 0.01, CacheWrite: 0.125,
+		HighContextThreshold: 100_000,
+		HighContext:          &ModelPricing{Input: 0.5, Output: 2.5, CacheRead: 0.05, CacheWrite: 0.625},
+	},
 	// === Anthropic (verified April 2026) ===
 	// Cache read = 0.1x input, cache write (5min) = 1.25x input
 	"claude-opus-4-7": {
@@ -65,9 +85,18 @@ var DefaultPricing = map[string]*ModelPricing{
 		Input: 3.00, Output: 15.00, CacheRead: 0.30, CacheWrite: 3.75,
 	},
 
+	// === OpenAI (verified December 2026) ===
+	"gpt-6.3-astra": {Input: 8, Output: 40, CacheRead: 0.4, CacheWrite: 10,
+		HighContextThreshold: 272_000, HighContext: &ModelPricing{Input: 16, Output: 60, CacheRead: 0.8, CacheWrite: 20}},
+	"gpt-6.2-sol": {Input: 2, Output: 10, CacheRead: 0.1, CacheWrite: 2.5,
+		HighContextThreshold: 272_000, HighContext: &ModelPricing{Input: 4, Output: 15, CacheRead: 0.2, CacheWrite: 5}},
+	"gpt-6.1-terra": {Input: 1, Output: 5, CacheRead: 0.05, CacheWrite: 1.25,
+		HighContextThreshold: 272_000, HighContext: &ModelPricing{Input: 2, Output: 7.5, CacheRead: 0.1, CacheWrite: 2.5}},
+	"gpt-6-luna": {Input: 0.1, Output: 0.5, CacheRead: 0.01, CacheWrite: 0.125,
+		HighContextThreshold: 272_000, HighContext: &ModelPricing{Input: 0.2, Output: 0.75, CacheRead: 0.02, CacheWrite: 0.25}},
 	// === OpenAI (verified April 2026) ===
 	// Cached input = 10% of input (standard OpenAI rate); cache write = input price.
-	// Current flagship: gpt-5.5 family (released 2026-04-23)
+	// Earlier GPT-5 family.
 	"gpt-5.5": {
 		Input: 5.00, Output: 30.00, CacheRead: 0.50, CacheWrite: 5.00,
 	},
@@ -132,6 +161,14 @@ var DefaultPricing = map[string]*ModelPricing{
 		Input: 1.10, Output: 4.40, CacheRead: 0.55, CacheWrite: 1.10,
 	},
 
+	// === Google Gemini (verified December 2026) ===
+	// Gemini 4 uses implicit caching only; there is no explicit cache write.
+	"gemini-4-carbon":   {Input: 4, Output: 20, CacheRead: 0.2},
+	"gemini-4-neon":     {Input: 3, Output: 15, CacheRead: 0.15},
+	"gemini-4-hydrogen": {Input: 1.5, Output: 7.5, CacheRead: 0.075},
+	// Promotional standard rate ends 2026-12-31; GetPricing switches to the
+	// published January 2027 rate automatically.
+	"gemini-3.8-flash": {Input: 0.75, Output: 3.75, CacheRead: 0.075, CacheWrite: 0.75},
 	// === Google Gemini (verified April 2026) ===
 	// Cache read pricing from Google's pricing page; cache write = input price
 	// Gemini 3.x uses tiered pricing (≤200k / >200k); we use the ≤200k tier.
@@ -172,13 +209,17 @@ func GetPricing(apiModelName string, overrides map[string]*ModelPricing) *ModelP
 			return p
 		}
 	}
-	if p, ok := DefaultPricing[apiModelName]; ok {
-		return p
-	}
-	return nil
+	return GetDefaultPricing(apiModelName)
 }
 
 // GetDefaultPricing looks up pricing from the built-in table only.
 func GetDefaultPricing(apiModelName string) *ModelPricing {
+	return defaultPricingAt(apiModelName, time.Now())
+}
+
+func defaultPricingAt(apiModelName string, at time.Time) *ModelPricing {
+	if apiModelName == "gemini-3.8-flash" && !at.Before(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)) {
+		return &ModelPricing{Input: 1.5, Output: 7.5, CacheRead: 0.15, CacheWrite: 1.5}
+	}
 	return DefaultPricing[apiModelName]
 }

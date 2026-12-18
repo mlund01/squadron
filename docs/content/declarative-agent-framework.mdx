@@ -48,8 +48,8 @@ In a declarative framework, the plumbing is in the runtime and the file is mostl
 
 ```hcl
 mission "research" {
-  commander { model = models.anthropic.claude_haiku_4_5 }
-  models = [models.anthropic.claude_haiku_4_5]
+  commander { model = models.anthropic.claude_haiku_5_5 }
+  models = [models.anthropic.claude_haiku_5_5]
   task "gather"  { objective = "Find the top 5 papers on ${inputs.topic}" }
   task "analyze" { depends_on = [tasks.gather]; objective = "Extract key findings" }
 }

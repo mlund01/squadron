@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	"squadron/aitools"
@@ -188,18 +190,34 @@ func (e *BoundedExecutor) newSession(ctx context.Context, dispatch Dispatch) (Ta
 		}
 	}
 	tools := make(map[string]aitools.Tool, len(dispatch.Grant.Tools))
-	for _, name := range dispatch.Grant.Tools {
-		tool, ok := e.registry[name]
-		if !ok {
-			tool, ok = dynamic[name]
-			if !ok {
-				return nil, fmt.Errorf("granted tool %q is unavailable", name)
+	for _, grantedName := range dispatch.Grant.Tools {
+		names := []string{grantedName}
+		if strings.HasSuffix(grantedName, ".all") {
+			names = nil
+			prefix := strings.TrimSuffix(grantedName, "all")
+			for name := range e.registry {
+				if strings.HasPrefix(name, prefix) {
+					names = append(names, name)
+				}
+			}
+			sort.Strings(names)
+			if len(names) == 0 {
+				return nil, fmt.Errorf("granted tool set %q is unavailable", grantedName)
 			}
 		}
-		tools[name] = &authorizedTool{tool: tool, broker: e.broker, authorization: ToolCallAuthorization{
-			RunID: dispatch.RunID, TaskName: dispatch.TaskName, AttemptID: dispatch.AttemptID,
-			RunAs: dispatch.Grant.RunAs, ToolName: name,
-		}}
+		for _, name := range names {
+			tool, ok := e.registry[name]
+			if !ok {
+				tool, ok = dynamic[name]
+				if !ok {
+					return nil, fmt.Errorf("granted tool %q is unavailable", name)
+				}
+			}
+			tools[name] = &authorizedTool{tool: tool, broker: e.broker, authorization: ToolCallAuthorization{
+				RunID: dispatch.RunID, TaskName: dispatch.TaskName, AttemptID: dispatch.AttemptID,
+				RunAs: dispatch.Grant.RunAs, ToolName: name,
+			}}
+		}
 	}
 	session, err := e.factory.NewTaskSession(ctx, cloneDispatch(dispatch), tools)
 	if err != nil {

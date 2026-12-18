@@ -107,7 +107,7 @@ storage { backend = "sqlite" }
 	It("is accepted while configuration is waiting for model connections", func() {
 		dir := GinkgoT().TempDir()
 		Expect(os.WriteFile(filepath.Join(dir, "models.hcl"), []byte(`
-model_provider "openai" { models = ["gpt_5"] }
+model_provider "openai" { models = ["gpt_6_2_sol"] }
 storage { backend = "sqlite" }
 `), 0600)).To(Succeed())
 		client := NewClient(&config.Config{}, false, "waiting for model connections", dir, nil, "test")

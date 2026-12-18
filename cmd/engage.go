@@ -46,8 +46,8 @@ var engageCmd = &cobra.Command{
 
 Squadron connects to a Command Center that has already been deployed for
 this workspace. On its first interactive start, Squadron asks for the
-Command Center URL and runner credential. It saves
-that machine secret in .squadron/command-center.json beside this project.
+Command Center URL and one-time enrollment code. It creates a local signing
+key in .squadron/command-center.json beside this project.
 
 Squadron runs in the background and installs as a system service (launchd
 on macOS, systemd on Linux) so it starts automatically on boot.
@@ -278,7 +278,11 @@ func runEngage(cmd *cobra.Command, args []string) {
 	if cfgErr != nil {
 		cfgErrMsg = cfgErr.Error()
 	}
-	client := wsbridge.NewClient(cfg, cfgErr == nil, cfgErrMsg, engageConfigPath, stores, Version, connectionProfile.WorkerCredential)
+	client := wsbridge.NewClient(cfg, cfgErr == nil, cfgErrMsg, engageConfigPath, stores, Version)
+	if err := client.ConfigureWorkerIdentity(connectionProfile); err != nil {
+		fmt.Fprintf(os.Stderr, "Error configuring worker identity: %v\n", err)
+		os.Exit(1)
+	}
 
 	// In-process notifier — gateways subscribe to it for human-input
 	// events. The wsbridge ask + resolve paths publish here in
@@ -633,8 +637,8 @@ func configDirModTime(configPath string) time.Time {
 }
 
 // connectConfiguredWithRetry uses the local Command Center profile already
-// attached to the client config. Unlike ConnectTo, it preserves the worker
-// credential and sends it during the WebSocket handshake.
+// attached to the client config. Unlike ConnectTo, it signs each connection
+// attempt with the enrolled worker key.
 func connectConfiguredWithRetry(client *wsbridge.Client) error {
 	interval := 3 * time.Second
 

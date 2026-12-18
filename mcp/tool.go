@@ -29,9 +29,8 @@ func (t *mcpTool) ToolReplaySafe() bool              { return t.info.Idempotent 
 // serialized arguments). The return value is a plain string suitable for an
 // <OBSERVATION> block; errors are prefixed with "error: ".
 //
-// If the underlying transport is dead (subprocess crashed, HTTP connection
-// dropped), Call transparently respawns it via ensureAlive and retries once.
-// A second failure is surfaced as a tool error so the agent can react.
+// An idempotent call may reconnect after a transport failure and retry once.
+// Non-idempotent calls are never replayed after an ambiguous failure.
 func (t *mcpTool) Call(ctx context.Context, params string) string {
 	text, _ := t.CallMedia(ctx, params)
 	return text
@@ -54,7 +53,7 @@ func (t *mcpTool) CallMedia(ctx context.Context, params string) (string, []aitoo
 	applyInvocationMetadata(ctx, &req)
 
 	result, err := t.callOnce(ctx, req)
-	if err != nil && isTransportError(err) {
+	if err != nil && t.info.Idempotent && !t.client.spec.DisableToolRetry && isTransportError(err) {
 		if respawnErr := t.client.ensureAlive(); respawnErr != nil {
 			return "error: " + respawnErr.Error(), nil
 		}

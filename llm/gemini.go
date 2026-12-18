@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"strings"
 
 	"github.com/google/uuid"
 	"google.golang.org/genai"
@@ -180,7 +181,14 @@ func (p *GeminiProvider) buildConfig(req *ChatRequest, sysInstr *genai.Content) 
 	if len(req.Tools) > 0 {
 		cfg.Tools = convertGeminiTools(req.Tools)
 	}
-	if budget := geminiBudgetTokens(req.Reasoning); budget > 0 {
+	if req.Reasoning != "" && (strings.HasPrefix(req.Model, "gemini-3") || strings.HasPrefix(req.Model, "gemini-4")) {
+		// Gemini 3 and 4 use thinking levels; sending a 2.5-style token budget
+		// produces an invalid request.
+		cfg.ThinkingConfig = &genai.ThinkingConfig{
+			IncludeThoughts: true,
+			ThinkingLevel:   genai.ThinkingLevel(strings.ToUpper(req.Reasoning)),
+		}
+	} else if budget := geminiBudgetTokens(req.Reasoning); budget > 0 {
 		cfg.ThinkingConfig = &genai.ThinkingConfig{
 			IncludeThoughts: true,
 			ThinkingBudget:  &budget,

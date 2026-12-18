@@ -16,6 +16,7 @@ import (
 	"squadron/aitools"
 	"squadron/config"
 	"squadron/llm"
+	"squadron/mcp"
 	missionruntime "squadron/mission/runtime"
 	"squadron/store"
 	"squadron/streamers"
@@ -39,11 +40,12 @@ type Runner struct {
 	pricingOverrides map[string]*llm.ModelPricing
 
 	// Resolved datasets for iteration
-	resolvedDatasets map[string][]cty.Value
-	datasetIDs       map[string]string // dataset name → store ID
-	missionID        string
-	threadID         string
-	runAs            string
+	resolvedDatasets  map[string][]cty.Value
+	datasetIDs        map[string]string // dataset name → store ID
+	missionID         string
+	threadID          string
+	runAs             string
+	mcpExecutionGrant string
 
 	// Task state management
 	mu                  sync.RWMutex
@@ -96,6 +98,7 @@ type Runner struct {
 	// mission. Nil when no gateway is configured; the tool then surfaces
 	// "[no gateway configured]".
 	gatewayBridge aitools.GatewayBridge
+	mcpBroker     mcp.Broker
 
 	// Task state manager — single authority for task lifecycle
 	stateMgr *TaskStateManager
@@ -150,8 +153,16 @@ func WithRunAs(runAs string) RunnerOption {
 	return func(r *Runner) { r.runAs = runAs }
 }
 
+// WithMCPExecutionGrant binds brokered connector access to this execution.
+func WithMCPExecutionGrant(grant string) RunnerOption {
+	return func(r *Runner) { r.mcpExecutionGrant = grant }
+}
+
 // RunAs returns the identity carried into a routed child mission.
 func (r *Runner) RunAs() string { return r.runAs }
+
+// MCPExecutionGrant is carried into a routed child mission on the same thread.
+func (r *Runner) MCPExecutionGrant() string { return r.mcpExecutionGrant }
 
 // ThreadID identifies the mission thread containing this run.
 func (r *Runner) ThreadID() string { return r.threadID }
@@ -204,6 +215,12 @@ func WithGatewayBridge(bridge aitools.GatewayBridge) RunnerOption {
 	return func(r *Runner) {
 		r.gatewayBridge = bridge
 	}
+}
+
+// WithMCPBroker enables identity-scoped connector authorizations for remote
+// MCP tools. The broker is supplied only by an enrolled Command Center worker.
+func WithMCPBroker(broker mcp.Broker) RunnerOption {
+	return func(r *Runner) { r.mcpBroker = broker }
 }
 
 // testProvider returns a provider from the factory if set, or nil (letting the commander/agent create its own).

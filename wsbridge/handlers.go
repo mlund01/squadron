@@ -140,7 +140,8 @@ func (c *Client) handleGetConfig(env *protocol.Envelope) (*protocol.Envelope, er
 func (c *Client) handleRunMission(env *protocol.Envelope) (*protocol.Envelope, error) {
 	var payload struct {
 		protocol.RunMissionPayload
-		ThreadID string `json:"threadId,omitempty"`
+		ThreadID       string `json:"threadId,omitempty"`
+		ExecutionGrant string `json:"executionGrant,omitempty"`
 	}
 	if err := protocol.DecodePayload(env, &payload); err != nil {
 		return nil, fmt.Errorf("decode run_mission: %w", err)
@@ -175,7 +176,7 @@ func (c *Client) handleRunMission(env *protocol.Envelope) (*protocol.Envelope, e
 
 	// Create mission runner with no-op debug logger
 	debugLogger, _ := mission.NewDebugLogger("")
-	runner, err := mission.NewRunner(cfg, c.configPath, payload.MissionName, payload.Inputs, mission.WithThreadID(payload.ThreadID), mission.WithRunAs(payload.RunAs), mission.WithDebugLogger(debugLogger), mission.WithHumanBridge(c), mission.WithGatewayBridge(c.gatewayBridge))
+	runner, err := mission.NewRunner(cfg, c.configPath, payload.MissionName, payload.Inputs, mission.WithThreadID(payload.ThreadID), mission.WithRunAs(payload.RunAs), mission.WithMCPExecutionGrant(payload.ExecutionGrant), mission.WithDebugLogger(debugLogger), mission.WithHumanBridge(c), mission.WithGatewayBridge(c.gatewayBridge), mission.WithMCPBroker(c.MCPBroker()))
 	if err != nil {
 		c.concurrency.NotifyMissionDone(payload.MissionName)
 		return protocol.NewResponse(env.RequestID, protocol.TypeRunMissionAck, &protocol.RunMissionAckPayload{
@@ -299,7 +300,7 @@ func (c *Client) handleResumeMission(env *protocol.Envelope) (*protocol.Envelope
 		mission.WithDebugLogger(debugLogger),
 		mission.WithResume(payload.MissionID),
 		mission.WithHumanBridge(c),
-		mission.WithGatewayBridge(c.gatewayBridge))
+		mission.WithGatewayBridge(c.gatewayBridge), mission.WithMCPBroker(c.MCPBroker()))
 	if err != nil {
 		return protocol.NewResponse(env.RequestID, protocol.TypeResumeMissionAck, &protocol.ResumeMissionAckPayload{
 			Accepted: false,
@@ -345,6 +346,9 @@ func (c *Client) handleResumeMission(env *protocol.Envelope) (*protocol.Envelope
 				Status:    "completed",
 			})
 			c.SendEvent(completeEnv)
+			if runner.NextMission() == "" {
+				c.releaseCompletedMissionMCPExecutionGrant(runner.MCPExecutionGrant())
+			}
 		}
 
 		runner.CloseStores()
@@ -1299,12 +1303,18 @@ func (c *Client) runMissionChain(ctx context.Context, cancel context.CancelFunc,
 			return
 		}
 
+		// A routed child shares the parent grant, so only the final mission
+		// in the chain releases it.
+		nextMission := runner.NextMission()
 		// Send completion for this mission
 		completeEnv, _ := protocol.NewEvent(protocol.TypeMissionComplete, &protocol.MissionCompletePayload{
 			MissionID: mid,
 			Status:    "completed",
 		})
 		c.SendEvent(completeEnv)
+		if nextMission == "" {
+			c.releaseCompletedMissionMCPExecutionGrant(runner.MCPExecutionGrant())
+		}
 		c.dispatchNotification(runner.NotificationConfig(), notification.Record{
 			ThreadID:    runner.ThreadID(),
 			MissionID:   mid,
@@ -1315,7 +1325,6 @@ func (c *Client) runMissionChain(ctx context.Context, cancel context.CancelFunc,
 		})
 
 		// Check for cross-mission routing
-		nextMission := runner.NextMission()
 		if nextMission == "" {
 			runner.CloseStores()
 			return
@@ -1341,7 +1350,7 @@ func (c *Client) runMissionChain(ctx context.Context, cancel context.CancelFunc,
 		cfg := c.getConfig()
 		debugLogger, _ := mission.NewDebugLogger("")
 		var newErr error
-		options := []mission.RunnerOption{mission.WithThreadID(parentRunner.ThreadID()), mission.WithRunAs(parentRunner.RunAs()), mission.WithDebugLogger(debugLogger), mission.WithHumanBridge(c), mission.WithGatewayBridge(c.gatewayBridge)}
+		options := []mission.RunnerOption{mission.WithThreadID(parentRunner.ThreadID()), mission.WithRunAs(parentRunner.RunAs()), mission.WithMCPExecutionGrant(parentRunner.MCPExecutionGrant()), mission.WithDebugLogger(debugLogger), mission.WithHumanBridge(c), mission.WithGatewayBridge(c.gatewayBridge), mission.WithMCPBroker(c.MCPBroker())}
 		if launchRequestID != "" {
 			options = append(options, mission.WithCrossMissionLaunch(parentMissionID, launchRequestID))
 		}
@@ -1479,7 +1488,7 @@ func (c *Client) ResumeOrphanedMissions() {
 			mission.WithResume(r.ID),
 			mission.WithAutomaticRecovery(),
 			mission.WithHumanBridge(c),
-			mission.WithGatewayBridge(c.gatewayBridge))
+			mission.WithGatewayBridge(c.gatewayBridge), mission.WithMCPBroker(c.MCPBroker()))
 		if err != nil {
 			log.Printf("auto-resume: failed to create runner for %q: %v", r.MissionName, err)
 			continue
@@ -1531,9 +1540,10 @@ func (c *Client) resumePendingCrossMissionLaunch(cfg *config.Config, parentRunID
 	runner, err := mission.NewRunner(cfg, c.configPath, launch.Target, launch.Inputs,
 		mission.WithDebugLogger(debugLogger),
 		mission.WithRunAs(runAs),
+		mission.WithMCPExecutionGrant(parent.MCPExecutionGrant()),
 		mission.WithCrossMissionLaunch(parentRunID, launch.ID),
 		mission.WithHumanBridge(c),
-		mission.WithGatewayBridge(c.gatewayBridge))
+		mission.WithGatewayBridge(c.gatewayBridge), mission.WithMCPBroker(c.MCPBroker()))
 	if err != nil {
 		c.concurrency.NotifyMissionDone(launch.Target)
 		log.Printf("auto-resume: failed to rebuild pending launch %q: %v", launch.ID, err)
@@ -1588,7 +1598,7 @@ func (c *Client) RunMissionDirect(missionName string, inputs map[string]string, 
 
 	// Create mission runner
 	debugLogger, _ := mission.NewDebugLogger("")
-	runner, err := mission.NewRunner(cfg, c.configPath, missionName, inputs, mission.WithThreadID(threadID), mission.WithDebugLogger(debugLogger), mission.WithHumanBridge(c), mission.WithGatewayBridge(c.gatewayBridge))
+	runner, err := mission.NewRunner(cfg, c.configPath, missionName, inputs, mission.WithThreadID(threadID), mission.WithDebugLogger(debugLogger), mission.WithHumanBridge(c), mission.WithGatewayBridge(c.gatewayBridge), mission.WithMCPBroker(c.MCPBroker()))
 	if err != nil {
 		c.concurrency.NotifyMissionDone(missionName)
 		return "", "", fmt.Errorf("failed to create runner: %w", err)

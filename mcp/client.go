@@ -29,6 +29,10 @@ type Spec struct {
 	// HTTP transport mode.
 	URL     string
 	Headers map[string]string
+	// DisableLocalOAuth forbids the worker's name-scoped token store for
+	// identity-scoped Command Center calls, including anonymous servers.
+	DisableLocalOAuth bool
+	DisableToolRetry  bool
 
 	// Auto-install mode: either "npm:<pkg>" or "github.com/<owner>/<repo>".
 	Source  string
@@ -104,6 +108,20 @@ func LoadWithContext(ctx context.Context, name string, spec Spec) (*Client, erro
 	}
 
 	return c, nil
+}
+
+// LoadEphemeralWithContext creates an identity-scoped client without entering
+// the process-wide registry or starting worker-local OAuth refresh. Callers
+// must Close it after the tool call. It is used for access tokens supplied by
+// Command Center; a token must never be shared by the name-keyed registry.
+func LoadEphemeralWithContext(ctx context.Context, name string, spec Spec) (*Client, error) {
+	spec.DisableLocalOAuth = true
+	spec.DisableToolRetry = true
+	inner, tools, err := bringUpTransport(ctx, name, spec)
+	if err != nil {
+		return nil, err
+	}
+	return &Client{name: name, spec: spec, inner: inner, tools: tools}, nil
 }
 
 // bringUpTransport runs the full Start + Initialize + ListTools sequence.
@@ -196,7 +214,7 @@ func startTransport(name string, spec Spec) (*mcpgoclient.Client, error) {
 func startHTTPTransport(name string, spec Spec) (*mcpgoclient.Client, error) {
 	sse := isSSEURL(spec.URL)
 	_, hasStaticAuth := spec.Headers["Authorization"]
-	useOAuth := !hasStaticAuth && oauth.HasToken(name)
+	useOAuth := !spec.DisableLocalOAuth && !hasStaticAuth && oauth.HasToken(name)
 
 	var oauthCfg transport.OAuthConfig
 	if useOAuth {

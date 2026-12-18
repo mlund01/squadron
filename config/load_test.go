@@ -132,21 +132,21 @@ model "test" {
 		It("resolves model references in agent blocks", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "a" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "x"
 }
 `
 			_, f := writeFixture("config.hcl", hcl)
 			cfg, err := config.LoadFile(f)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(cfg.Agents[0].Model).To(Equal("claude_sonnet_4"))
+			Expect(cfg.Agents[0].Model).To(Equal("claude_sonnet_4_6"))
 		})
 
 		It("resolves agent references in mission blocks", func() {
 			hcl := fullBaseHCL() + `
 mission "m" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents    = [agents.test_agent]
   task "t" { objective = "Do work" }
@@ -162,7 +162,7 @@ mission "m" {
 			hcl := fullBaseHCL() + `
 mission "m" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents    = [agents.test_agent]
   task "first" { objective = "Step 1" }

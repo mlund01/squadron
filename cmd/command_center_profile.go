@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -31,22 +32,24 @@ func ensureCommandCenterProfile() (commandcenter.Profile, error) {
 
 	reader := bufio.NewReader(os.Stdin)
 	fmt.Println("\nConnect this Squadron worker to Command Center.")
-	fmt.Println("Get the runner credential from the workspace's connection details.")
+	fmt.Println("Get a one-time enrollment code from the workspace's connection details.")
 
-	url, err := promptRequired(reader, "Command Center WebSocket URL")
+	url, err := promptRequired(reader, "Command Center secure WebSocket URL")
 	if err != nil {
 		return commandcenter.Profile{}, err
 	}
-	credential, err := promptSecret(reader, "Runner credential")
+	invitation, err := promptSecret(reader, "One-time enrollment code")
 	if err != nil {
-		return commandcenter.Profile{}, fmt.Errorf("read runner credential: %w", err)
+		return commandcenter.Profile{}, fmt.Errorf("read enrollment code: %w", err)
 	}
-
-	profile = commandcenter.Profile{
-		URL:              url,
-		WorkerCredential: credential,
+	profile, err = commandcenter.Enroll(context.Background(), home, url, invitation)
+	if err != nil {
+		return commandcenter.Profile{}, err
 	}
 	if err := commandcenter.Save(home, profile); err != nil {
+		return commandcenter.Profile{}, err
+	}
+	if err := commandcenter.ClearPendingEnrollment(home); err != nil {
 		return commandcenter.Profile{}, err
 	}
 	fmt.Printf("Saved the local Command Center connection in %s.\n", commandcenter.ProfilePath(home))

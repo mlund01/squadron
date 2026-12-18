@@ -65,13 +65,14 @@ func (r *Runner) runMissionScoped(ctx context.Context, streamer streamers.Missio
 			if runAs == "" {
 				runAs = "user:local"
 			}
-			harness, err = missionruntime.CreateDurableHarnessWithMaxParallel(r.stores.Runtime, runID, runID+":commander", definitions, r.mission.MaxParallel, runAs)
+			harness, err = missionruntime.CreateDurableHarnessWithConnectorGrant(r.stores.Runtime, runID, runID+":commander", definitions, r.mission.MaxParallel, runAs, r.mcpExecutionGrant)
 		}
 	}
 	if err != nil {
 		return fmt.Errorf("initialize mission runtime: %w", err)
 	}
 	r.runAs = harness.Snapshot().RunAs
+	r.mcpExecutionGrant = harness.MCPExecutionGrant()
 	if r.runAs == "" {
 		// Checkpoints written before run identities were persisted were local runs.
 		r.runAs = "user:local"
@@ -132,6 +133,7 @@ func (r *Runner) runMissionScoped(ctx context.Context, streamer streamers.Missio
 		toolRefs = append(toolRefs, task.Tools...)
 	}
 	registry := config.BuildToolsMap(toolRefs, r.cfg.CustomTools, r.cfg.LoadedPlugins, r.cfg.LoadedMCPClients, r, r.humanBridge, r.gatewayBridge)
+	config.OverlayBrokeredMCPTools(ctx, registry, toolRefs, r.cfg.MCPServers, r.mcpBroker, r.runAs, r.mcpExecutionGrant)
 	// The shared registry keeps legacy dataset aliases for older callers. The
 	// mission executor grants only declared capability names, so retain the
 	// canonical references explicitly requested by this mission or task.

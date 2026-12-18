@@ -21,14 +21,16 @@ import (
 // These distinct message types deliberately do not fall back to legacy chat:
 // an older runner must never execute an authoring request as the target agent.
 type conversationRequest struct {
-	Operation string `json:"operation"`
-	Owner     string `json:"owner"`
-	AgentName string `json:"agentName"`
-	Mission   string `json:"mission,omitempty"`
-	Purpose   string `json:"purpose"`
-	Mode      string `json:"mode"`
-	SessionID string `json:"sessionId,omitempty"`
-	Content   string `json:"content,omitempty"`
+	Operation      string `json:"operation"`
+	Owner          string `json:"owner"`
+	AgentName      string `json:"agentName"`
+	Mission        string `json:"mission,omitempty"`
+	Purpose        string `json:"purpose"`
+	Mode           string `json:"mode"`
+	SessionID      string `json:"sessionId,omitempty"`
+	Content        string `json:"content,omitempty"`
+	RunAs          string `json:"runAs,omitempty"`
+	ExecutionGrant string `json:"executionGrant,omitempty"`
 }
 
 type missionDefinitionRequest struct {
@@ -36,13 +38,15 @@ type missionDefinitionRequest struct {
 }
 
 type conversationIdentity struct {
-	Version   int    `json:"conversationVersion"`
-	Owner     string `json:"owner"`
-	AgentName string `json:"agentName"`
-	Mission   string `json:"mission,omitempty"`
-	Purpose   string `json:"purpose"`
-	Mode      string `json:"mode"`
-	MemoryKey string `json:"memoryKey,omitempty"`
+	Version        int    `json:"conversationVersion"`
+	Owner          string `json:"owner"`
+	AgentName      string `json:"agentName"`
+	Mission        string `json:"mission,omitempty"`
+	Purpose        string `json:"purpose"`
+	Mode           string `json:"mode"`
+	RunAs          string `json:"runAs,omitempty"`
+	ExecutionGrant string `json:"executionGrant,omitempty"`
+	MemoryKey      string `json:"memoryKey,omitempty"`
 }
 
 type agentConversation struct {
@@ -56,12 +60,12 @@ type agentConversation struct {
 }
 
 func (p conversationRequest) identity() conversationIdentity {
-	return conversationIdentity{Version: 1, Owner: p.Owner, AgentName: p.AgentName, Mission: p.Mission, Purpose: p.Purpose, Mode: p.Mode}
+	return conversationIdentity{Version: 1, Owner: p.Owner, AgentName: p.AgentName, Mission: p.Mission, Purpose: p.Purpose, Mode: p.Mode, RunAs: p.RunAs, ExecutionGrant: p.ExecutionGrant}
 }
 
 func (i conversationIdentity) matches(p conversationRequest) bool {
 	return i.Version == 1 && i.Owner == p.Owner && i.AgentName == p.AgentName &&
-		i.Mission == p.Mission && i.Purpose == p.Purpose && i.Mode == p.Mode
+		i.Mission == p.Mission && i.Purpose == p.Purpose && i.Mode == p.Mode && i.RunAs == p.RunAs && i.ExecutionGrant == p.ExecutionGrant
 }
 
 func isConversationMetadata(content string) bool {
@@ -187,6 +191,9 @@ func (c *Client) handleAgentConversation(env *protocol.Envelope) (*protocol.Enve
 	if err := p.validate(); err != nil {
 		return nil, err
 	}
+	if p.SessionID == "" && p.RunAs == "" {
+		p.RunAs = "user:" + p.Owner
+	}
 
 	// Serialize creation/rehydration, then guard each individual conversation.
 	c.conversationMu.Lock()
@@ -204,7 +211,16 @@ func (c *Client) handleAgentConversation(env *protocol.Envelope) (*protocol.Enve
 			return nil, fmt.Errorf("conversation not found")
 		}
 		rows, err := c.stores.Sessions.GetMessages(strings.TrimPrefix(p.SessionID, "cc_"))
-		if err != nil || len(rows) == 0 || json.Unmarshal([]byte(rows[0].Content), &storedIdentity) != nil || !storedIdentity.matches(p) {
+		if err != nil || len(rows) == 0 || json.Unmarshal([]byte(rows[0].Content), &storedIdentity) != nil {
+			c.conversationMu.Unlock()
+			return nil, fmt.Errorf("conversation not found in this user, agent, scope and mode")
+		}
+		if storedIdentity.RunAs == "" {
+			storedIdentity.RunAs = "user:" + storedIdentity.Owner
+		}
+		p.RunAs = storedIdentity.RunAs
+		p.ExecutionGrant = storedIdentity.ExecutionGrant
+		if !storedIdentity.matches(p) {
 			c.conversationMu.Unlock()
 			return nil, fmt.Errorf("conversation not found in this user, agent, scope and mode")
 		}
@@ -232,7 +248,7 @@ func (c *Client) handleAgentConversation(env *protocol.Envelope) (*protocol.Enve
 			}
 			sess.mu.Unlock()
 		}
-		return protocol.NewResponse(env.RequestID, "agent_conversation_result", map[string]any{"sessionId": p.SessionID, "messages": transcript, "running": running, "partialAnswer": partialAnswer, "error": lastError})
+		return protocol.NewResponse(env.RequestID, "agent_conversation_result", map[string]any{"sessionId": p.SessionID, "messages": transcript, "running": running, "partialAnswer": partialAnswer, "error": lastError, "runAs": p.RunAs})
 	}
 	if sess == nil {
 		cfg := c.getConfig()
@@ -268,7 +284,7 @@ func (c *Client) handleAgentConversation(env *protocol.Envelope) (*protocol.Enve
 				return nil, err
 			}
 		}
-		a, err := agent.New(c.ctx, agent.Options{Config: cfg, ConfigPath: c.configPath, AgentName: p.AgentName, AgentConfig: &definition, Mode: &mode, MemoryStore: memoryStore, GatewayBridge: c.gatewayBridge})
+		a, err := agent.New(c.ctx, agent.Options{Config: cfg, ConfigPath: c.configPath, AgentName: p.AgentName, AgentConfig: &definition, Mode: &mode, MemoryStore: memoryStore, GatewayBridge: c.gatewayBridge, MCPBroker: c.MCPBroker(), RunAs: p.RunAs, MCPExecutionGrant: p.ExecutionGrant})
 		if err != nil {
 			c.conversationMu.Unlock()
 			return nil, err
@@ -319,7 +335,7 @@ func (c *Client) handleAgentConversation(env *protocol.Envelope) (*protocol.Enve
 	}
 	sess.mu.Unlock()
 	go c.runConversation(ctx, sess, p)
-	return protocol.NewResponse(env.RequestID, "agent_conversation_result", map[string]any{"sessionId": p.SessionID, "running": true})
+	return protocol.NewResponse(env.RequestID, "agent_conversation_result", map[string]any{"sessionId": p.SessionID, "running": true, "runAs": p.RunAs})
 }
 
 func (c *Client) listAgentConversations(env *protocol.Envelope, p conversationRequest) (*protocol.Envelope, error) {
@@ -342,7 +358,11 @@ func (c *Client) listAgentConversations(env *protocol.Envelope, p conversationRe
 			identity.Mission != p.Mission || identity.Purpose != p.Purpose {
 			continue
 		}
-		items = append(items, map[string]any{"sessionId": "cc_" + session.ID, "startedAt": session.StartedAt, "mode": identity.Mode})
+		runAs := identity.RunAs
+		if runAs == "" {
+			runAs = "user:" + identity.Owner
+		}
+		items = append(items, map[string]any{"sessionId": "cc_" + session.ID, "startedAt": session.StartedAt, "mode": identity.Mode, "runAs": runAs})
 	}
 	return protocol.NewResponse(env.RequestID, "agent_conversation_result", map[string]any{"conversations": items})
 }

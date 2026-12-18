@@ -316,11 +316,11 @@ func buildTestConfig(mission config.Mission, agents ...config.Agent) *config.Con
 }
 
 // testAgent creates a minimal agent config.
-// Model is the key from SupportedModels (e.g. "claude_sonnet_4"), not the HCL reference.
+// Model is the key from SupportedModels (e.g. "claude_sonnet_4_6"), not the HCL reference.
 func testAgent(name string) config.Agent {
 	return config.Agent{
 		Name:        name,
-		Model:       "claude_sonnet_4",
+		Model:       "claude_sonnet_4_6",
 		Personality: "Test agent",
 	}
 }
@@ -343,7 +343,7 @@ func testTask(name, objective string) config.Task {
 func testMission(name string, tasks []config.Task) config.Mission {
 	return config.Mission{
 		Name:      name,
-		Commander: &config.MissionCommander{Model: "claude_sonnet_4"},
+		Commander: &config.MissionCommander{Model: "claude_sonnet_4_6"},
 		Agents:    []string{"worker"},
 		Tasks:     tasks,
 	}

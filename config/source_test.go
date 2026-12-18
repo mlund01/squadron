@@ -21,7 +21,7 @@ func TestAgentSourcePreservesExactBlock(t *testing.T) {
 }
 
 agent "reviewer" {
-  model = models.openai.gpt_5 # preserve expression and comment
+  model = models.openai.gpt_6_2_sol # preserve expression and comment
   personality = <<-TEXT
     Keep {braces}, quotes, and café intact.
   TEXT

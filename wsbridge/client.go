@@ -7,11 +7,13 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/mlund01/squadron-wire/protocol"
+	commandcenter "squadron/internal/commandcenter"
 
 	"squadron/agent"
 	"squadron/aitools"
@@ -36,14 +38,17 @@ type runningMission struct {
 
 // Client manages the WebSocket connection from a squadron instance to commander.
 type Client struct {
-	cfg              *config.Config // may be partial until full load succeeds
-	cfgReady         bool           // true when config is fully loaded and validated
-	cfgError         string         // non-empty when config failed to load
-	cfgMu            sync.RWMutex
-	configPath       string
-	stores           *store.Bundle
-	version          string
-	workerCredential string
+	cfg            *config.Config // may be partial until full load succeeds
+	cfgReady       bool           // true when config is fully loaded and validated
+	cfgError       string         // non-empty when config failed to load
+	cfgMu          sync.RWMutex
+	configPath     string
+	stores         *store.Bundle
+	version        string
+	workerIdentity *commandcenter.Identity
+	httpClient     *http.Client
+	// Successfully acknowledged releases need no retry during this process.
+	releasedMCPGrants sync.Map
 
 	// connMu guards the per-connection handles (ws/done/connQuit) so a
 	// reconnect can atomically tear down the previous connection's pumps
@@ -105,6 +110,15 @@ type Client struct {
 	OnConfigLoaded func(cfg *config.Config)
 }
 
+func (c *Client) ConfigureWorkerIdentity(profile commandcenter.Profile) error {
+	identity, err := commandcenter.NewIdentity(profile)
+	if err != nil {
+		return err
+	}
+	c.workerIdentity = identity
+	return nil
+}
+
 // chatSession holds an active chat agent.
 type chatSession struct {
 	agent *agent.Agent
@@ -128,7 +142,7 @@ type RequestHandler func(env *protocol.Envelope) (*protocol.Envelope, error)
 // NewClient creates a wsbridge client. cfgReady=false means partial
 // config (vars/plugins only) and cfgError carries the load failure.
 // Wire human-input notifier after construction via SetHumanInputNotifier.
-func NewClient(cfg *config.Config, cfgReady bool, cfgError string, configPath string, stores *store.Bundle, version string, workerCredentials ...string) *Client {
+func NewClient(cfg *config.Config, cfgReady bool, cfgError string, configPath string, stores *store.Bundle, version string) *Client {
 	ctx, stop := context.WithCancel(context.Background())
 	c := &Client{
 		cfg:             cfg,
@@ -137,6 +151,7 @@ func NewClient(cfg *config.Config, cfgReady bool, cfgError string, configPath st
 		configPath:      configPath,
 		stores:          stores,
 		version:         version,
+		httpClient:      &http.Client{Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		send:            make(chan []byte, 256),
 		pending:         make(map[string]chan *protocol.Envelope),
 		handlers:        make(map[protocol.MessageType]RequestHandler),
@@ -150,9 +165,6 @@ func NewClient(cfg *config.Config, cfgReady bool, cfgError string, configPath st
 		done:            make(chan struct{}),
 		ctx:             ctx,
 		stop:            stop,
-	}
-	if len(workerCredentials) > 0 {
-		c.workerCredential = workerCredentials[0]
 	}
 	c.registerHandlers()
 	return c
@@ -198,7 +210,7 @@ func (c *Client) HumanInputListener() humaninput.Listener {
 // ConnectTo dials a specific command center URL, registers, and starts read/write pumps.
 // It is retained for callers that supply a URL outside the worker profile.
 func (c *Client) ConnectTo(commanderURL string) error {
-	return c.connectToURL(commanderURL, "")
+	return c.connectToURL(commanderURL)
 }
 
 // Connect dials the command center WebSocket endpoint from config, registers, and starts read/write pumps.
@@ -207,13 +219,20 @@ func (c *Client) Connect() error {
 	if cfg == nil || cfg.CommandCenter == nil {
 		return fmt.Errorf("config not loaded")
 	}
-	return c.connectToURL(cfg.CommandCenter.URL, c.workerCredential)
+	return c.connectToURL(cfg.CommandCenter.URL)
 }
 
-func (c *Client) connectToURL(url, workerCredential string) error {
+func (c *Client) connectToURL(url string) error {
 	headers := make(http.Header)
-	if workerCredential != "" {
-		headers.Set("Authorization", "Bearer "+workerCredential)
+	if c.workerIdentity != nil {
+		if !strings.HasPrefix(url, "wss://") {
+			return fmt.Errorf("worker connection requires wss")
+		}
+		var err error
+		headers, err = c.workerIdentity.Headers(c.ctx, http.MethodGet, "https://"+strings.TrimPrefix(url, "wss://"))
+		if err != nil {
+			return fmt.Errorf("authorize Command Center connection: %w", err)
+		}
 	}
 	ws, _, err := websocket.DefaultDialer.Dial(url, headers)
 	if err != nil {
@@ -254,6 +273,10 @@ func (c *Client) connectToURL(url, workerCredential string) error {
 		ws.Close()
 		return fmt.Errorf("register: %w", err)
 	}
+	// A completed run may have been persisted while Command Center was
+	// unavailable, leaving its connector grant bound. Retry that release on
+	// every connection, including reconnects after an outage.
+	go c.ReconcileCompletedMissionMCPExecutionGrants()
 
 	return nil
 }
@@ -431,11 +454,13 @@ func (c *Client) register(commandCenterURL string) error {
 	c.cfgMu.RUnlock()
 
 	req, err := protocol.NewRequest(protocol.TypeRegister, &protocol.RegisterPayload{
-		InstanceName: instanceName,
-		Version:      c.version,
-		ConfigReady:  c.HasConfig(),
-		ConfigError:  cfgError,
-		Config:       instanceConfig,
+		SupportedProtocolVersions: []int{1},
+		Capabilities:              []string{"worker-dpop", "mcp-broker"},
+		InstanceName:              instanceName,
+		Version:                   c.version,
+		ConfigReady:               c.HasConfig(),
+		ConfigError:               cfgError,
+		Config:                    instanceConfig,
 	})
 	if err != nil {
 		return err
@@ -453,6 +478,20 @@ func (c *Client) register(commandCenterURL string) error {
 
 	if !ack.Accepted {
 		return fmt.Errorf("registration rejected: %s", ack.Reason)
+	}
+	if c.workerIdentity != nil && ack.SelectedProtocolVersion != 1 {
+		return fmt.Errorf("unsupported Command Center protocol version")
+	}
+	if c.workerIdentity != nil {
+		proofEnabled := false
+		for _, capability := range ack.EnabledCapabilities {
+			if capability == "worker-dpop" {
+				proofEnabled = true
+			}
+		}
+		if !proofEnabled || ack.WorkspaceID == "" {
+			return fmt.Errorf("Command Center did not confirm worker identity")
+		}
 	}
 
 	c.mu.Lock()

@@ -35,7 +35,7 @@ Agents reference global skills via the `skills` attribute:
 
 ```hcl
 agent "researcher" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_5_5
   personality = "Thorough"
   tools       = [builtins.http.get]
   skills      = [skills.web_scraping, skills.data_analysis]
@@ -50,7 +50,7 @@ Skills can be defined inside an agent block, making them available only to that 
 
 ```hcl
 agent "assistant" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_5_5
   personality = "Helpful"
 
   skill "summarizer" {

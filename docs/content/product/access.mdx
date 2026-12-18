@@ -27,7 +27,7 @@ Service principals always use explicit mission Run grants. Adding a service prin
 
 ## Run-as grants
 
-For each service principal, administrators select the workspace users who may use it as an execution identity. The permission is scoped to the workspace and is removed automatically if either the user's or service principal's workspace access is removed.
+For each service principal, administrators select the workspace users who may use it as an execution identity. This allows those users to start managed agent sessions as the principal. Running a mission as the principal additionally requires that mission's explicit Run grant. The permission is scoped to the workspace and is removed automatically if either the user's or service principal's workspace access is removed.
 
 The product only offers identities that are currently eligible for the selected mission. If no identity is eligible, Run mission is disabled. If more than one identity is eligible, the run dialog requires an explicit selection and defaults to the user when possible.
 
@@ -37,4 +37,4 @@ Readers can currently view all run data in their workspace. A user can stop or r
 
 ## Current boundary
 
-Workspace RBAC answers **who may operate Squadron**. Connector authorization is a separate identity-level concern. MCP OAuth authorization can currently be started, listed, or disconnected on a user's Profile or a service-principal detail page; the stored credential is not yet used as a downstream credential for mission runs. Plugin authorization support will follow later.
+Workspace RBAC answers **who may operate Squadron**. Connector authorization is a separate identity-level concern. An authorized mission run or managed agent session uses the selected identity's remote HTTPS MCP authorization when it calls a tool. The mission run dialog warns when a declared MCP connection appears to need authorization and links to the identity's authorization page. It is a warning because a mission may never take the path that uses that connection. Plugin authorization support will follow later.

@@ -1,0 +1,246 @@
+package commandcenter
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/mlund01/squadron-wire/workeridentity"
+)
+
+func HTTPSBase(websocketURL string) (string, error) {
+	u, err := url.Parse(websocketURL)
+	if err != nil || u.Scheme != "wss" || u.Host == "" || u.User != nil || u.Path != "/ws" || u.RawQuery != "" || u.Fragment != "" {
+		return "", errors.New("a secure Command Center WebSocket URL ending in /ws is required")
+	}
+	return "https://" + u.Host, nil
+}
+
+// Enroll generates the signing key on the worker. Only its public half and a
+// one-time invitation leave the machine; the private half is saved locally.
+type pendingEnrollment struct {
+	URL        string   `json:"url"`
+	SecretHash [32]byte `json:"secretHash"`
+	RequestID  string   `json:"requestId"`
+	PrivateKey string   `json:"privateKey"`
+}
+
+func Enroll(ctx context.Context, home, websocketURL, invitation string) (Profile, error) {
+	return EnrollWithHTTPClient(ctx, home, websocketURL, invitation, &http.Client{Timeout: 15 * time.Second, CheckRedirect: noRedirect})
+}
+
+func EnrollWithHTTPClient(ctx context.Context, home, websocketURL, invitation string, client *http.Client) (Profile, error) {
+	if client == nil {
+		return Profile{}, errors.New("HTTP client is required")
+	}
+	base, err := HTTPSBase(websocketURL)
+	if err != nil {
+		return Profile{}, err
+	}
+	pendingPath := filepath.Join(home, "command-center-enrollment.json")
+	secretHash := sha256.Sum256([]byte(invitation))
+	var pending pendingEnrollment
+	if data, readErr := os.ReadFile(pendingPath); readErr == nil {
+		_ = json.Unmarshal(data, &pending)
+	}
+	var key *ecdsa.PrivateKey
+	if pending.URL == websocketURL && pending.SecretHash == secretHash && pending.RequestID != "" {
+		private, decodeErr := base64.RawStdEncoding.DecodeString(pending.PrivateKey)
+		if decodeErr == nil {
+			key, _ = workeridentity.ParsePrivateKey(private)
+		}
+	}
+	if key == nil {
+		key, err = workeridentity.GenerateKey()
+		if err != nil {
+			return Profile{}, err
+		}
+		private, err := workeridentity.MarshalPrivateKey(key)
+		if err != nil {
+			return Profile{}, err
+		}
+		pending = pendingEnrollment{URL: websocketURL, SecretHash: secretHash, RequestID: uuid.NewString(), PrivateKey: base64.RawStdEncoding.EncodeToString(private)}
+		if err := os.MkdirAll(home, 0700); err != nil {
+			return Profile{}, err
+		}
+		file, err := os.CreateTemp(home, "command-center-enrollment-*")
+		if err != nil {
+			return Profile{}, err
+		}
+		defer os.Remove(file.Name())
+		if err := file.Chmod(0600); err != nil {
+			file.Close()
+			return Profile{}, err
+		}
+		if err := json.NewEncoder(file).Encode(pending); err != nil {
+			file.Close()
+			return Profile{}, err
+		}
+		if err := file.Close(); err != nil {
+			return Profile{}, err
+		}
+		if err := os.Rename(file.Name(), pendingPath); err != nil {
+			return Profile{}, err
+		}
+	}
+	public, err := workeridentity.PublicJWK(key)
+	if err != nil {
+		return Profile{}, err
+	}
+	body, err := json.Marshal(map[string]any{"enrollmentSecret": invitation, "requestId": pending.RequestID, "publicJwk": public, "supportedProtocolVersions": []int{1}})
+	if err != nil {
+		return Profile{}, err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/internal/worker/enroll", bytes.NewReader(body))
+	if err != nil {
+		return Profile{}, err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err := client.Do(request)
+	if err != nil {
+		return Profile{}, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return Profile{}, workerResponseError(response, "worker enrollment")
+	}
+	var result struct {
+		WorkerID                string `json:"workerId"`
+		SelectedProtocolVersion int    `json:"selectedProtocolVersion"`
+	}
+	if json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&result) != nil || result.WorkerID == "" || result.SelectedProtocolVersion != 1 {
+		return Profile{}, errors.New("invalid worker enrollment response")
+	}
+	private, err := workeridentity.MarshalPrivateKey(key)
+	if err != nil {
+		return Profile{}, err
+	}
+	profile := Profile{URL: websocketURL, WorkerID: result.WorkerID, PrivateKey: base64.RawStdEncoding.EncodeToString(private)}
+	return profile, profile.Validate()
+}
+
+func ClearPendingEnrollment(home string) error {
+	err := os.Remove(filepath.Join(home, "command-center-enrollment.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+type Identity struct {
+	workerID  string
+	key       *ecdsa.PrivateKey
+	base      string
+	client    *http.Client
+	mu        sync.Mutex
+	token     string
+	expiresAt time.Time
+}
+
+func NewIdentity(profile Profile) (*Identity, error) {
+	return NewIdentityWithHTTPClient(profile, &http.Client{Timeout: 15 * time.Second, CheckRedirect: noRedirect})
+}
+
+func NewIdentityWithHTTPClient(profile Profile, client *http.Client) (*Identity, error) {
+	if err := profile.Validate(); err != nil {
+		return nil, err
+	}
+	if client == nil {
+		return nil, errors.New("HTTP client is required")
+	}
+	base, _ := HTTPSBase(profile.URL)
+	private, _ := base64.RawStdEncoding.DecodeString(profile.PrivateKey)
+	key, _ := workeridentity.ParsePrivateKey(private)
+	return &Identity{workerID: profile.WorkerID, key: key, base: base, client: client}, nil
+}
+
+// Headers returns a fresh DPoP proof for exactly this HTTP request. For a
+// WebSocket upgrade, pass its HTTPS equivalent ending in /ws.
+func (i *Identity) Headers(ctx context.Context, method, requestURL string) (http.Header, error) {
+	token, err := i.accessToken(ctx)
+	if err != nil {
+		return nil, err
+	}
+	proof, err := workeridentity.SignDPoPProof(i.key, method, requestURL, token, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	headers := make(http.Header)
+	headers.Set("Authorization", "DPoP "+token)
+	headers.Set("DPoP", proof)
+	return headers, nil
+}
+
+func (i *Identity) accessToken(ctx context.Context) (string, error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if i.token != "" && time.Until(i.expiresAt) > 30*time.Second {
+		return i.token, nil
+	}
+	endpoint := i.base + "/internal/worker/token"
+	now := time.Now().UTC()
+	assertion, err := workeridentity.SignClientAssertion(i.key, i.workerID, endpoint, now)
+	if err != nil {
+		return "", err
+	}
+	proof, err := workeridentity.SignDPoPProof(i.key, http.MethodPost, endpoint, "", now)
+	if err != nil {
+		return "", err
+	}
+	form := url.Values{
+		"grant_type":            {"client_credentials"},
+		"client_id":             {i.workerID},
+		"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
+		"client_assertion":      {assertion},
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", err
+	}
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("DPoP", proof)
+	response, err := i.client.Do(request)
+	if err != nil {
+		return "", fmt.Errorf("worker token exchange: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return "", workerResponseError(response, "worker token exchange")
+	}
+	var result struct {
+		AccessToken string `json:"access_token"`
+		TokenType   string `json:"token_type"`
+		ExpiresIn   int    `json:"expires_in"`
+	}
+	if json.NewDecoder(io.LimitReader(response.Body, 8192)).Decode(&result) != nil || result.AccessToken == "" || !strings.EqualFold(result.TokenType, "DPoP") || result.ExpiresIn <= 0 || result.ExpiresIn > 300 {
+		return "", errors.New("invalid worker token response")
+	}
+	i.token, i.expiresAt = result.AccessToken, now.Add(time.Duration(result.ExpiresIn)*time.Second)
+	return i.token, nil
+}
+
+func workerResponseError(response *http.Response, operation string) error {
+	var result struct {
+		Error string `json:"error"`
+	}
+	if json.NewDecoder(io.LimitReader(response.Body, 1024)).Decode(&result) == nil && result.Error != "" {
+		return fmt.Errorf("%s: %s (HTTP %d)", operation, strings.ReplaceAll(result.Error, "_", " "), response.StatusCode)
+	}
+	return fmt.Errorf("%s rejected (HTTP %d)", operation, response.StatusCode)
+}

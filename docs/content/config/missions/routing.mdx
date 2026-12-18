@@ -257,9 +257,9 @@ mission "escalation_mission" {
   directive = "Handle an escalated complaint"
 
   commander {
-    model = models.anthropic.claude_haiku_4_5
+    model = models.anthropic.claude_haiku_5_5
   }
-  models = [models.anthropic.claude_haiku_4_5]
+  models = [models.anthropic.claude_haiku_5_5]
 
   input "complaint_summary" {
     type        = "string"
@@ -285,9 +285,9 @@ mission "support_triage" {
   directive = "Triage incoming customer messages"
 
   commander {
-    model = models.anthropic.claude_haiku_4_5
+    model = models.anthropic.claude_haiku_5_5
   }
-  models = [models.anthropic.claude_haiku_4_5]
+  models = [models.anthropic.claude_haiku_5_5]
 
   input "customer_message" {
     type        = "string"

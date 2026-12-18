@@ -12,14 +12,15 @@ import (
 	"squadron/aitools"
 	"squadron/config"
 	"squadron/llm"
+	"squadron/mcp"
 	"squadron/streamers"
 )
 
 // ChatResult represents the outcome of a chat interaction
 type ChatResult struct {
-	Answer   string // Final answer (if complete)
-	AskCommander  string // Question for commander (if agent needs input)
-	Complete bool   // True if task is done
+	Answer       string // Final answer (if complete)
+	AskCommander string // Question for commander (if agent needs input)
+	Complete     bool   // True if task is done
 }
 
 // Agent represents a fully initialized agent ready to chat
@@ -28,23 +29,23 @@ type Agent struct {
 	ModelName string
 	Mode      config.AgentMode
 
-	session        *llm.Session
-	tools          map[string]aitools.Tool
-	provider       llm.Provider
-	ownsProvider   bool // true if we created the provider and should close it
-	resultStore    *aitools.MemoryResultStore
-	interceptor    *aitools.ResultInterceptor
-	pruningManager *llm.PruningManager
-	compaction     *CompactionConfig // Compaction settings (nil if disabled)
-	eventLogger    EventLogger
-	turnLogger     *llm.TurnLogger   // Persists across Chat() calls for consistent turn numbering
-	secretInfos    []SecretInfo      // Secret names and descriptions (for prompts)
-	secretValues   map[string]string // Actual secret values (for tool call injection)
-	onCompaction   func(inputTokens int, tokenLimit int, messagesCompacted int, turnRetention int)
-	onSessionTurn  func(protocol.SessionTurnData)
-	sessionLogger    SessionLogger    // Optional session logger for tool result auditing
-	sessionID        string           // Session ID for tool result auditing
-	taskID           string           // Task ID for tool result auditing
+	session          *llm.Session
+	tools            map[string]aitools.Tool
+	provider         llm.Provider
+	ownsProvider     bool // true if we created the provider and should close it
+	resultStore      *aitools.MemoryResultStore
+	interceptor      *aitools.ResultInterceptor
+	pruningManager   *llm.PruningManager
+	compaction       *CompactionConfig // Compaction settings (nil if disabled)
+	eventLogger      EventLogger
+	turnLogger       *llm.TurnLogger   // Persists across Chat() calls for consistent turn numbering
+	secretInfos      []SecretInfo      // Secret names and descriptions (for prompts)
+	secretValues     map[string]string // Actual secret values (for tool call injection)
+	onCompaction     func(inputTokens int, tokenLimit int, messagesCompacted int, turnRetention int)
+	onSessionTurn    func(protocol.SessionTurnData)
+	sessionLogger    SessionLogger // Optional session logger for tool result auditing
+	sessionID        string        // Session ID for tool result auditing
+	taskID           string        // Task ID for tool result auditing
 	pricingOverrides map[string]*llm.ModelPricing
 	budget           BudgetChecker
 }
@@ -100,7 +101,10 @@ type Options struct {
 	HumanBridge aitools.HumanInputBridge
 	// GatewayBridge powers the `builtins.gateway.post` tool. When nil, the
 	// tool is still registered but returns "[no gateway configured]".
-	GatewayBridge aitools.GatewayBridge
+	GatewayBridge     aitools.GatewayBridge
+	MCPBroker         mcp.Broker
+	RunAs             string
+	MCPExecutionGrant string
 }
 
 // New creates a new agent from config
@@ -159,6 +163,7 @@ func New(ctx context.Context, opts Options) (*Agent, error) {
 	// Build tools map and add sanitized aliases so LLM tool calls
 	// (which use API-safe names like "plugins_shell_echo") resolve correctly
 	tools := config.BuildToolsMap(agentCfg.Tools, cfg.CustomTools, cfg.LoadedPlugins, cfg.LoadedMCPClients, opts.DatasetStore, opts.HumanBridge, opts.GatewayBridge)
+	config.OverlayBrokeredMCPTools(ctx, tools, agentCfg.Tools, cfg.MCPServers, opts.MCPBroker, opts.RunAs, opts.MCPExecutionGrant)
 	aitools.AddSanitizedAliases(tools)
 
 	// Create result store and interceptor for large results
@@ -211,6 +216,7 @@ func New(ctx context.Context, opts Options) (*Agent, error) {
 			AgentTools:      tools,
 			ToolBuilder: func(toolRefs []string) map[string]aitools.Tool {
 				t := config.BuildToolsMap(toolRefs, cfg.CustomTools, cfg.LoadedPlugins, cfg.LoadedMCPClients, opts.DatasetStore, opts.HumanBridge, opts.GatewayBridge)
+				config.OverlayBrokeredMCPTools(ctx, t, toolRefs, cfg.MCPServers, opts.MCPBroker, opts.RunAs, opts.MCPExecutionGrant)
 				aitools.AddSanitizedAliases(t)
 				return t
 			},
@@ -315,24 +321,24 @@ func New(ctx context.Context, opts Options) (*Agent, error) {
 	}
 
 	return &Agent{
-		Name:           agentCfg.Name,
-		ModelName:      actualModelName,
-		Mode:           mode,
-		session:        session,
-		tools:          tools,
-		provider:       provider,
-		ownsProvider:   ownsProvider,
-		resultStore:    resultStore,
-		interceptor:    interceptor,
-		pruningManager: pruningManager,
-		compaction:     compaction,
-		eventLogger:    opts.EventLogger,
-		onCompaction:   opts.OnCompaction,
+		Name:             agentCfg.Name,
+		ModelName:        actualModelName,
+		Mode:             mode,
+		session:          session,
+		tools:            tools,
+		provider:         provider,
+		ownsProvider:     ownsProvider,
+		resultStore:      resultStore,
+		interceptor:      interceptor,
+		pruningManager:   pruningManager,
+		compaction:       compaction,
+		eventLogger:      opts.EventLogger,
+		onCompaction:     opts.OnCompaction,
 		onSessionTurn:    opts.OnSessionTurn,
 		turnLogger:       turnLogger,
 		secretInfos:      opts.SecretInfos,
 		pricingOverrides: opts.PricingOverrides,
-		secretValues:   opts.SecretValues,
+		secretValues:     opts.SecretValues,
 		budget:           opts.Budget,
 	}, nil
 }
@@ -379,7 +385,7 @@ func (a *Agent) Resume(ctx context.Context, streamer streamers.ChatHandler) (Cha
 	orch.taskID = a.taskID
 	orch.pricingOverrides = a.pricingOverrides
 	orch.budget = a.budget
-	return orch.processTurn(ctx,"", true)
+	return orch.processTurn(ctx, "", true)
 }
 
 // EnableDebug sets up debug logging on the agent.
@@ -428,7 +434,7 @@ func (a *Agent) Chat(ctx context.Context, input string, streamer streamers.ChatH
 	orch.taskID = a.taskID
 	orch.pricingOverrides = a.pricingOverrides
 	orch.budget = a.budget
-	return orch.processTurn(ctx,input, false)
+	return orch.processTurn(ctx, input, false)
 }
 
 // AnswerFollowUp handles a follow-up question using the agent's existing conversation context.
@@ -529,10 +535,10 @@ func resolveSkills(agentCfg *config.Agent, cfg *config.Config) map[string]*aitoo
 		name := strings.TrimPrefix(ref, "skills.")
 		if s, ok := globalSkills[name]; ok {
 			result[name] = &aitools.SkillDefinition{
-				Name:        s.Name,
-				Description: s.Description,
+				Name:         s.Name,
+				Description:  s.Description,
 				Instructions: s.Instructions,
-				ToolRefs:    s.Tools,
+				ToolRefs:     s.Tools,
 			}
 		}
 	}
@@ -541,10 +547,10 @@ func resolveSkills(agentCfg *config.Agent, cfg *config.Config) map[string]*aitoo
 	for i := range agentCfg.LocalSkills {
 		s := &agentCfg.LocalSkills[i]
 		result[s.Name] = &aitools.SkillDefinition{
-			Name:        s.Name,
-			Description: s.Description,
+			Name:         s.Name,
+			Description:  s.Description,
 			Instructions: s.Instructions,
-			ToolRefs:    s.Tools,
+			ToolRefs:     s.Tools,
 		}
 	}
 

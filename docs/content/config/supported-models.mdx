@@ -6,43 +6,52 @@ title: Supported Models
 
 Every model in this list works with Squadron's built-in providers. Configure the credential in Command Center, allow the keys you need in a `model_provider` block, and reference them as `models.<connection_name>.<key>`. See [Model providers](/config/models) for details.
 
-Prices are per 1M tokens, last verified April 2026.
+Prices are standard per 1M token estimates, verified December 2026 for the latest models. Promotional, batch, long-context, and cache-retention rates may differ. Squadron applies the published long-context rates for Claude Haiku 5.5 and GPT-6 models when the input threshold is exceeded.
+
+The latest Claude 5 models have a 1M-token context window and 128K maximum output. GPT-6 models have a 1.05M-token context window and 128K maximum output. Gemini 4 and 3.8 Flash accept up to 1,048,576 input tokens and produce up to 65,536 output tokens. These are provider limits; Squadron does not preflight token counts against them.
+
+Current model IDs and rates come from [Anthropic's model catalog](https://platform.claude.com/docs/en/models/overview), [OpenAI's model catalog](https://developers.openai.com/api/docs/models), and [Google's model and pricing pages](https://aistudio.google.com/docs/pricing). Retired model keys are rejected with a replacement suggestion when the provider has shut down the endpoint or redirects it to a different model.
 
 ## Anthropic
 
 ```hcl
 model_provider "anthropic" {
-  models = ["claude_sonnet_4_6"]
+  models = ["claude_haiku_5_5", "claude_sonnet_5_5"]
 }
 
-# Reference: models.anthropic.claude_sonnet_4_6
+# Reference: models.anthropic.claude_haiku_5_5
 ```
 
 | Key | API name | Input | Output | Cache read | Cache write |
 |-----|----------|------:|-------:|-----------:|------------:|
+| `claude_fable_5_2` | `claude-fable-5-2` | $8.00 | $40.00 | $0.20 | $10.00 |
+| `claude_opus_5_5` | `claude-opus-5-5` | $4.00 | $20.00 | $0.20 | $5.00 |
+| `claude_sonnet_5_5` | `claude-sonnet-5-5` | $2.00 | $10.00 | $0.10 | $2.50 |
+| `claude_haiku_5_5` | `claude-haiku-5-5` | $0.10 | $0.50 | $0.01 | $0.125 |
 | `claude_opus_4_7` | `claude-opus-4-7` | $5.00 | $25.00 | $0.50 | $6.25 |
 | `claude_opus_4_6` | `claude-opus-4-6` | $5.00 | $25.00 | $0.50 | $6.25 |
 | `claude_opus_4_5` | `claude-opus-4-5-20251101` | $5.00 | $25.00 | $0.50 | $6.25 |
 | `claude_sonnet_4_6` | `claude-sonnet-4-6` | $3.00 | $15.00 | $0.30 | $3.75 |
-| `claude_sonnet_4_5` | `claude-sonnet-4-5-20250929` | $3.00 | $15.00 | $0.30 | $3.75 |
 | `claude_haiku_4_5` | `claude-haiku-4-5-20251001` | $1.00 | $5.00 | $0.10 | $1.25 |
-| `claude_opus_4` | `claude-opus-4-20250514` | $15.00 | $75.00 | $1.50 | $18.75 |
-| `claude_sonnet_4` | `claude-sonnet-4-20250514` | $3.00 | $15.00 | $0.30 | $3.75 |
-| `claude_3_5_sonnet` | `claude-3-5-sonnet-20241022` | $3.00 | $15.00 | $0.30 | $3.75 |
-| `claude_3_5_haiku` | `claude-3-5-haiku-20241022` | $0.80 | $4.00 | $0.08 | $1.00 |
+
+Claude Haiku 5.5 uses its higher published rates when the combined input exceeds 100K tokens. Claude 5 models use adaptive thinking; `reasoning` sets effort without a manual token budget.
 
 ## OpenAI
 
 ```hcl
 model_provider "openai" {
-  models = ["gpt_5_5"]
+  models = ["gpt_6_2_sol"]
 }
 
-# Reference: models.openai.gpt_5_5
+# Reference: models.openai.gpt_6_2_sol
 ```
 
 | Key | API name | Input | Output | Cache read | Cache write |
 |-----|----------|------:|-------:|-----------:|------------:|
+| `gpt_6_3_astra` | `gpt-6.3-astra` | $8.00 | $40.00 | $0.40 | $10.00 |
+| `gpt_6_2_sol` | `gpt-6.2-sol` | $2.00 | $10.00 | $0.10 | $2.50 |
+| `gpt_6_1_terra` | `gpt-6.1-terra` | $1.00 | $5.00 | $0.05 | $1.25 |
+| `gpt_6_luna` | `gpt-6-luna` | $0.10 | $0.50 | $0.01 | $0.125 |
 | `gpt_5_5` | `gpt-5.5` | $5.00 | $30.00 | $0.50 | $5.00 |
 | `gpt_5_5_pro` | `gpt-5.5-pro` | $30.00 | $180.00 | $3.00 | $30.00 |
 | `gpt_5_4` | `gpt-5.4` | $2.50 | $15.00 | $0.25 | $2.50 |
@@ -51,44 +60,32 @@ model_provider "openai" {
 | `gpt_5_4_pro` | `gpt-5.4-pro` | $30.00 | $180.00 | $3.00 | $30.00 |
 | `gpt_5_3_codex` | `gpt-5.3-codex` | $1.75 | $14.00 | $0.175 | $1.75 |
 | `gpt_5_2` | `gpt-5.2` | $1.75 | $14.00 | $0.175 | $1.75 |
-| `gpt_5` | `gpt-5` | $2.50 | $15.00 | $0.25 | $2.50 |
-| `gpt_5_mini` | `gpt-5-mini` | $0.75 | $4.50 | $0.075 | $0.75 |
-| `gpt_5_nano` | `gpt-5-nano` | $0.20 | $1.25 | $0.02 | $0.20 |
 | `gpt_4_1` | `gpt-4.1` | $2.00 | $8.00 | $0.50 | $2.00 |
 | `gpt_4_1_mini` | `gpt-4.1-mini` | $0.40 | $1.60 | $0.10 | $0.40 |
-| `gpt_4_1_nano` | `gpt-4.1-nano` | $0.10 | $0.40 | $0.025 | $0.10 |
 | `gpt_4o` | `gpt-4o` | $2.50 | $10.00 | $1.25 | $2.50 |
 | `gpt_4o_mini` | `gpt-4o-mini` | $0.15 | $0.60 | $0.075 | $0.15 |
-| `gpt_4_turbo` | `gpt-4-turbo` | $10.00 | $30.00 | $10.00 | $10.00 |
-| `o1` | `o1` | $15.00 | $60.00 | $7.50 | $15.00 |
-| `o1_mini` | `o1-mini` | $1.10 | $4.40 | $0.55 | $1.10 |
-| `o3` | `o3` | $10.00 | $40.00 | $2.50 | $10.00 |
-| `o3_mini` | `o3-mini` | $1.10 | $4.40 | $0.55 | $1.10 |
-| `o4_mini` | `o4-mini` | $1.10 | $4.40 | $0.55 | $1.10 |
 
 ## Google Gemini
 
 ```hcl
 model_provider "gemini" {
-  models = ["gemini_2_5_pro"]
+  models = ["gemini_3_8_flash"]
 }
 
-# Reference: models.gemini.gemini_2_5_pro
+# Reference: models.gemini.gemini_3_8_flash
 ```
 
 | Key | API name | Input | Output | Cache read | Cache write |
 |-----|----------|------:|-------:|-----------:|------------:|
+| `gemini_4_carbon` | `gemini-4-carbon` | $4.00 | $20.00 | $0.20 | — |
+| `gemini_4_neon` | `gemini-4-neon` | $3.00 | $15.00 | $0.15 | — |
+| `gemini_4_hydrogen` | `gemini-4-hydrogen` | $1.50 | $7.50 | $0.075 | — |
+| `gemini_3_8_flash` | `gemini-3.8-flash` | $0.75 | $3.75 | $0.075 | $0.75 |
 | `gemini_3_1_pro_preview` | `gemini-3.1-pro-preview` | $2.00 | $12.00 | $0.20 | $2.00 |
-| `gemini_3_1_flash_lite_preview` | `gemini-3.1-flash-lite-preview` | $0.25 | $1.50 | $0.025 | $0.25 |
 | `gemini_3_flash_preview` | `gemini-3-flash-preview` | $0.50 | $3.00 | $0.05 | $0.50 |
-| `gemini_2_5_pro` | `gemini-2.5-pro` | $1.25 | $10.00 | $0.125 | $1.25 |
-| `gemini_2_5_flash` | `gemini-2.5-flash` | $0.30 | $2.50 | $0.03 | $0.30 |
 | `gemini_2_5_flash_lite` | `gemini-2.5-flash-lite` | $0.10 | $0.40 | $0.01 | $0.10 |
-| `gemini_2_0_flash` | `gemini-2.0-flash` | $0.10 | $0.40 | $0.025 | $0.10 |
-| `gemini_2_0_flash_lite` | `gemini-2.0-flash-lite` | $0.075 | $0.30 | $0.01875 | $0.075 |
-| `gemini_2_0_flash_exp` | `gemini-2.0-flash-exp` | $0.10 | $0.40 | $0.025 | $0.10 |
-| `gemini_1_5_pro` | `gemini-1.5-pro` | $1.25 | $5.00 | $0.3125 | $1.25 |
-| `gemini_1_5_flash` | `gemini-1.5-flash` | $0.075 | $0.30 | $0.01875 | $0.075 |
+
+Gemini 3.8 Flash rates shown are promotional through December 31, 2026. Squadron switches its estimate to Google's published January 2027 rate on January 1. Gemini 4 uses implicit caching only, so it has no cache-write price. Its supported text models use Squadron's GenerateContent adapter with thinking levels.
 
 ## OpenAI-compatible models
 
@@ -110,4 +107,4 @@ Token usage is tracked for every turn, but dollar cost is $0 — you're paying f
 
 ## Don't see the model you want?
 
-- For a provider model that is not yet in the built-in registry, use an explicit key-to-model mapping as described in [Model providers](/config/models#openai-compatible-providers).
+- For a provider model that is not yet in the built-in registry, request support for that provider model. Explicit key-to-model mappings are available only for [OpenAI-compatible providers](/config/models#openai-compatible-providers).

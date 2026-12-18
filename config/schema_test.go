@@ -266,7 +266,7 @@ tool "req_test" {
 			hclSrc := fullBaseHCL() + `
 mission "research" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents = [agents.test_agent]
 
@@ -306,7 +306,7 @@ mission "research" {
 			hclSrc := fullBaseHCL() + `
 mission "legacy" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents = [agents.test_agent]
 
@@ -341,7 +341,7 @@ mission "legacy" {
 			hclSrc := fullBaseHCL() + `
 mission "iter" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents = [agents.test_agent]
 
@@ -388,7 +388,7 @@ mission "iter" {
 			hclSrc := fullBaseHCL() + `
 mission "triage" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents = [agents.test_agent]
 
@@ -419,7 +419,7 @@ mission "triage" {
 			hclSrc := fullBaseHCL() + `
 mission "report" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents = [agents.test_agent]
 
@@ -451,7 +451,7 @@ mission "report" {
 			hclSrc := fullBaseHCL() + `
 mission "ai_task" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents = [agents.test_agent]
 
@@ -478,7 +478,7 @@ mission "ai_task" {
 			hclSrc := fullBaseHCL() + `
 mission "legacy" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents = [agents.test_agent]
 

@@ -595,11 +595,17 @@ func (c *Config) Validate() error {
 		validToolRefs[fmt.Sprintf("tools.%s", t.Name)] = true
 		validToolRefs[t.Name] = true // legacy bare name
 	}
+	// An identity-scoped remote server may not expose its tools until a user
+	// connects in Command Center. A quoted tool reference can still name one
+	// of its tools; the broker checks availability for the execution identity.
+	validToolRef := func(ref string) bool {
+		return validToolRefs[ref] || brokeredMCPToolReference(ref, c.MCPServers)
+	}
 
 	// Validate tool references in agents
 	for _, a := range c.Agents {
 		for _, toolRef := range a.Tools {
-			if !validToolRefs[toolRef] {
+			if !validToolRef(toolRef) {
 				return fmt.Errorf("agent '%s': unknown tool '%s'. Available tools: %v", a.Name, toolRef, getToolNames(validToolRefs))
 			}
 		}
@@ -609,7 +615,7 @@ func (c *Config) Validate() error {
 	for _, m := range c.Missions {
 		for _, a := range m.LocalAgents {
 			for _, toolRef := range a.Tools {
-				if !validToolRefs[toolRef] {
+				if !validToolRef(toolRef) {
 					return fmt.Errorf("mission '%s' agent '%s': unknown tool '%s'. Available tools: %v", m.Name, a.Name, toolRef, getToolNames(validToolRefs))
 				}
 			}
@@ -620,13 +626,13 @@ func (c *Config) Validate() error {
 	// wired into the commander: they are only eligible for task-executor grants.
 	for _, m := range c.Missions {
 		for _, toolRef := range m.Tools {
-			if !validToolRefs[toolRef] {
+			if !validToolRef(toolRef) {
 				return fmt.Errorf("mission '%s': unknown executor tool '%s'. Available tools: %v", m.Name, toolRef, getToolNames(validToolRefs))
 			}
 		}
 		for _, task := range m.Tasks {
 			for _, toolRef := range task.Tools {
-				if !validToolRefs[toolRef] {
+				if !validToolRef(toolRef) {
 					return fmt.Errorf("mission '%s' task '%s': unknown executor tool '%s'. Available tools: %v", m.Name, task.Name, toolRef, getToolNames(validToolRefs))
 				}
 			}
@@ -639,7 +645,7 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("skill '%s': %w", s.Name, err)
 		}
 		for _, toolRef := range s.Tools {
-			if !validToolRefs[toolRef] {
+			if !validToolRef(toolRef) {
 				return fmt.Errorf("skill '%s': unknown tool '%s'", s.Name, toolRef)
 			}
 		}
@@ -667,7 +673,7 @@ func (c *Config) Validate() error {
 				return fmt.Errorf("agent '%s': agent-scoped skill '%s' conflicts with global skill of the same name", a.Name, ls.Name)
 			}
 			for _, toolRef := range ls.Tools {
-				if !validToolRefs[toolRef] {
+				if !validToolRef(toolRef) {
 					return fmt.Errorf("agent '%s' skill '%s': unknown tool '%s'", a.Name, ls.Name, toolRef)
 				}
 			}
@@ -701,7 +707,7 @@ func (c *Config) Validate() error {
 					return fmt.Errorf("mission '%s' agent '%s': agent-scoped skill '%s' conflicts with global skill", m.Name, a.Name, ls.Name)
 				}
 				for _, toolRef := range ls.Tools {
-					if !validToolRefs[toolRef] {
+					if !validToolRef(toolRef) {
 						return fmt.Errorf("mission '%s' agent '%s' skill '%s': unknown tool '%s'", m.Name, a.Name, ls.Name, toolRef)
 					}
 				}
@@ -1127,11 +1133,17 @@ func loadFromFiles(configDir string, files []string) (*Config, error) {
 					key := value.AsString()
 					info, ok := supported[key]
 					if !ok {
+						if replacement := RetiredModelReplacements[m.Provider][key]; replacement != "" {
+							return nil, fmt.Errorf("model %q is retired for provider %q; use %q", key, m.Provider, replacement)
+						}
 						return nil, fmt.Errorf("model %q is not supported by provider %q", key, m.Provider)
 					}
 					m.Aliases[key] = info.APIName
 				}
 			case modelsVal.Type().IsObjectType() || modelsVal.Type().IsMapType():
+				if m.Provider != ProviderOpenAICompatible {
+					return nil, fmt.Errorf("provider %q requires a list of supported model keys; key-to-model mappings are only for OpenAI-compatible connections", m.Provider)
+				}
 				for it := modelsVal.ElementIterator(); it.Next(); {
 					key, value := it.Element()
 					m.Aliases[key.AsString()] = value.AsString()

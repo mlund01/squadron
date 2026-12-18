@@ -49,7 +49,7 @@ func minimalAgentOpts(store aitools.MemoryStore) agent.Options {
 	}
 	agentCfg := &config.Agent{
 		Name:        "test_agent",
-		Model:       "claude_sonnet_4",
+		Model:       "claude_sonnet_4_6",
 		Personality: "x",
 	}
 	cfg := &config.Config{

@@ -6,7 +6,7 @@ title: MCP Tools
 
 Squadron can pull tools from any [Model Context Protocol](https://modelcontextprotocol.io) server — npm packages, GitHub release binaries, HTTP endpoints, or a local stdio command — and expose them to your agents as if they were native tools.
 
-Declaring an `mcp "name" { ... }` block tells Squadron to start and connect to an external MCP server at config-load time. The server's tools become available to agents through the `mcp.<name>.*` HCL namespace alongside `builtins.*`, `plugins.*`, and `tools.*`.
+Declaring an `mcp "name" { ... }` block identifies an external MCP server. Local servers are started by the worker; connected remote HTTPS servers are accessed with the selected execution identity's Command Center authorization. Their tools become available to agents and mission tasks through the `mcp.<name>.*` HCL namespace alongside `builtins.*`, `plugins.*`, and `tools.*`.
 
 ```hcl
 mcp "filesystem" {
@@ -16,7 +16,7 @@ mcp "filesystem" {
 }
 
 agent "fs_worker" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_5_5
   personality = "Careful with files"
   tools       = [mcp.filesystem.all]
 }
@@ -57,13 +57,10 @@ Squadron downloads the release archive from GitHub, verifies the checksum, extra
 ```hcl
 mcp "remote_api" {
   url = "https://example.com/mcp"
-  headers = {
-    Authorization = "Bearer ${vars.api_key}"
-  }
 }
 ```
 
-No auto-install — Squadron just makes HTTP requests to the remote endpoint. Use `headers` for static tokens. `env` and `args` are **not** valid on HTTP servers.
+No auto-install — Squadron makes HTTP requests to the remote endpoint. In connected runs, authorize each user or service principal through Command Center. It handles OAuth and static credentials without putting those secrets in HCL or the worker. Local CLI use can still supply `headers` in HCL. `env` and `args` are **not** valid on HTTP servers.
 
 For servers that use OAuth 2.1 instead of a static token, see [OAuth authentication](#oauth-authentication) below — you don't need the `headers` block at all.
 
@@ -120,7 +117,7 @@ Once loaded, MCP tools are reachable through the `mcp` namespace:
 
 ```hcl
 agent "researcher" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_5_5
   personality = "Thorough"
   tools = [
     mcp.filesystem.read_text_file,  # a single tool
@@ -139,6 +136,8 @@ skill "data_exploration" {
 
 Tool references get sanitized to API-safe names when sent to the LLM provider, so `mcp.filesystem.read_text_file` becomes `mcp_filesystem_read_text_file` in the actual tool call.
 
+For a remote HTTPS server whose tools require a per-identity Command Center authorization, the worker may be unable to discover an individual tool while loading HCL. Use a quoted reference such as `"mcp.linear.create_issue"`, or use `mcp.linear.all`. The selected identity's tool list is checked when the mission or managed agent session starts.
+
 ## OAuth authentication
 
 HTTP MCP servers that use OAuth 2.1 work with zero extra configuration in the HCL block — just declare the URL:
@@ -149,7 +148,9 @@ mcp "linear" {
 }
 ```
 
-The first time you try to use the server, Squadron will tell you it needs authorization:
+For a connected workspace, open **Profile → Connector authorizations** for your own identity, or the service principal's authorization page for a service identity. Select the configured connection and connect it there. Command Center discovers the server's OAuth capabilities, handles consent and callback, stores the credential for that identity, and refreshes it when needed. A run uses the authorization belonging to its selected **Run as** identity; it never falls back to a different identity.
+
+For local CLI use without Command Center, the worker may instead tell you it needs authorization:
 
 ```
 mcp "linear": authorization required
@@ -157,7 +158,7 @@ mcp "linear": authorization required
     squadron mcp login linear
 ```
 
-### Pre-registered client credentials
+### Local CLI pre-registered client credentials
 
 Some OAuth servers don't support Dynamic Client Registration (DCR). For these, provide your own `client_id` (and optionally `client_secret`) directly in the HCL block:
 
@@ -169,9 +170,9 @@ mcp "slack" {
 }
 ```
 
-These credentials are loaded into the worker process and used by `squadron mcp login`. CLI flags (`--client-id`, `--client-secret`) override the HCL values if both are provided. Durable user and service-principal authorization will be managed by Command Center's connection-auth model.
+These credentials are loaded into the worker process for local CLI use with `squadron mcp login`. CLI flags (`--client-id`, `--client-secret`) override the HCL values if both are provided. Connected runs use identity-scoped authorizations managed in Command Center instead of this local OAuth client configuration.
 
-### `squadron mcp login <name>`
+### Local CLI: `squadron mcp login <name>`
 
 Runs the full OAuth 2.1 flow:
 
@@ -184,7 +185,7 @@ Runs the full OAuth 2.1 flow:
 
 Subsequent runs pick up the token automatically — no login needed until the refresh token itself expires or is revoked.
 
-### `squadron mcp status`
+### Local CLI: `squadron mcp status`
 
 Shows every configured MCP server and its current auth state without making any network calls:
 
@@ -198,13 +199,13 @@ self                 http://localhost:8090/mcp                          no token
 
 States: `n/a` (stdio, no auth needed), `static header` (literal Authorization in HCL), `no token` (no stored token), `connected` (token valid), `expired` (will auto-refresh on next use).
 
-### `squadron mcp logout <name>`
+### Local CLI: `squadron mcp logout <name>`
 
 Removes the access and refresh tokens from the current worker process.
 
 ### Token lifecycle
 
-The worker refreshes process-local access tokens in the background before they expire. Durable MCP authorization is intentionally separate from workspace variables and will be owned by Command Center.
+For local CLI use, the worker refreshes process-local access tokens before they expire. For connected mission runs and managed agent sessions, Command Center owns each identity's stored authorization and refreshes it on demand before a tool call. Rejected refreshes require the identity to reconnect. Static-header authorizations are used through Command Center's tool-call proxy, so the stored header value is not sent to the worker.
 
 ## What's not supported
 

@@ -12,11 +12,11 @@ harness executes each task in an ephemeral, policy-constrained task executor.
 ```hcl
 mission "data_pipeline" {
   commander {
-    model     = models.anthropic.claude_sonnet_4
+    model     = models.anthropic.claude_sonnet_5_5
     reasoning = "medium" # optional — see Agents → Reasoning
   }
 
-  models = [models.anthropic.claude_haiku_4_5]
+  models = [models.anthropic.claude_haiku_5_5]
   tools  = [plugins.http.all]
 
   task "fetch_data" {

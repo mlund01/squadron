@@ -58,9 +58,9 @@ task, in addition to any optional capabilities selected from the mission pool.
 
 ```hcl
 mission "pipeline" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_5_5 }
 
-  models = [models.anthropic.claude_haiku_4_5, models.openai.gpt_5]
+  models = [models.anthropic.claude_haiku_5_5, models.openai.gpt_6_2_sol]
   tools  = [plugins.search.all]
 
   task "draft" {
@@ -70,7 +70,7 @@ mission "pipeline" {
 
   task "code_review" {
     objective = "Review the code changes"
-    models    = [models.openai.gpt_5]
+    models    = [models.openai.gpt_6_2_sol]
     tools     = [mcp.github.read_pull_request]
   }
 }

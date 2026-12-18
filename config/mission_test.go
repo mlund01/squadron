@@ -16,9 +16,9 @@ var _ = Describe("Mission", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 mission "executor_policy" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4, models.anthropic.claude_haiku_4_5]
+  models = [models.anthropic.claude_sonnet_4_6, models.anthropic.claude_haiku_4_5]
   tools  = [builtins.http.get]
 
   task "collect" {
@@ -36,7 +36,7 @@ mission "executor_policy" {
 			mission := cfg.Missions[0]
 			Expect(mission.HasExecutorPolicy()).To(BeTrue())
 			Expect(mission.Agents).To(BeEmpty())
-			Expect(mission.Models).To(ConsistOf("claude_sonnet_4", "claude_haiku_4_5"))
+			Expect(mission.Models).To(ConsistOf("claude_sonnet_4_6", "claude_haiku_4_5"))
 			Expect(mission.Tools).To(ConsistOf("builtins.http.get"))
 			Expect(mission.Tasks[0].Models).To(ConsistOf("claude_haiku_4_5"))
 			Expect(mission.Tasks[0].Tools).To(ConsistOf("builtins.utils.current_time"))
@@ -46,7 +46,7 @@ mission "executor_policy" {
 			hcl := fullBaseHCL() + `
 mission "simple" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents    = [agents.test_agent]
   task "only_task" {
@@ -59,7 +59,7 @@ mission "simple" {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg.Missions).To(HaveLen(1))
 			Expect(cfg.Missions[0].Name).To(Equal("simple"))
-			Expect(cfg.Missions[0].Commander.Model).To(Equal("claude_sonnet_4"))
+			Expect(cfg.Missions[0].Commander.Model).To(Equal("claude_sonnet_4_6"))
 			Expect(cfg.Missions[0].Agents).To(ConsistOf("test_agent"))
 			Expect(cfg.Missions[0].Tasks).To(HaveLen(1))
 			Expect(cfg.Missions[0].Tasks[0].Name).To(Equal("only_task"))
@@ -69,7 +69,7 @@ mission "simple" {
 			hcl := fullBaseHCL() + `
 mission "chained" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents    = [agents.test_agent]
   task "first" { objective = "Step 1" }
@@ -94,7 +94,7 @@ mission "chained" {
 			hcl := fullBaseHCL() + `
 mission "with_inputs" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents    = [agents.test_agent]
   input "target_url" {
@@ -125,7 +125,7 @@ mission "with_inputs" {
 			hcl := fullBaseHCL() + `
 mission "with_secret" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents    = [agents.test_agent]
   input "api_token" {
@@ -147,7 +147,7 @@ mission "with_secret" {
 			hcl := fullBaseHCL() + `
 mission "with_dataset" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents    = [agents.test_agent]
   dataset "cities" {
@@ -184,7 +184,7 @@ mission "with_dataset" {
 			hcl := fullBaseHCL() + `
 mission "with_output" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents    = [agents.test_agent]
   task "analyze" {
@@ -214,7 +214,7 @@ mission "with_output" {
 			hcl := fullBaseHCL() + `
 mission "parallel" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents    = [agents.test_agent]
   dataset "items" { description = "Items" }
@@ -247,7 +247,7 @@ mission "parallel" {
 			hcl := fullBaseHCL() + `
 mission "iterator_defaults" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   dataset "items" { description = "Items" }
   task "sequential" {
@@ -276,7 +276,7 @@ mission "iterator_defaults" {
 			hcl := fullBaseHCL() + `
 mission "retryable" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents = [agents.test_agent]
   task "work" {
@@ -298,7 +298,7 @@ mission "retryable" {
 		It("rejects a non-positive task timeout", func() {
 			hcl := fullBaseHCL() + `
 mission "invalid_timeout" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   task "work" {
     objective = "Perform work"
     timeout_seconds = 0
@@ -314,7 +314,7 @@ mission "invalid_timeout" {
 			hcl := fullBaseHCL() + `
 mission "invalid_retry_delay" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents = [agents.test_agent]
   task "work" {
@@ -333,7 +333,7 @@ mission "invalid_retry_delay" {
 			hcl := fullBaseHCL() + `
 mission "bound" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents    = [agents.test_agent]
   input "urls" {
@@ -357,18 +357,18 @@ mission "bound" {
 		It("parses mission with task-level agents", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "agent_a" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "A"
   tools       = [builtins.http.get]
 }
 agent "agent_b" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "B"
   tools       = [builtins.http.get]
 }
 mission "multi_agent" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents    = [agents.agent_a]
   task "task1" { objective = "First task" }
@@ -391,7 +391,7 @@ mission "multi_agent" {
 			hcl := fullBaseHCL() + `
 mission "with_limits" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
     tool_response {
       max_tokens = 10000
     }
@@ -412,7 +412,7 @@ mission "with_limits" {
 			hcl := fullBaseHCL() + `
 mission "default_limits" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents = [agents.test_agent]
   task "t" { objective = "Do work" }
@@ -429,7 +429,7 @@ mission "default_limits" {
 			hcl := fullBaseHCL() + `
 mission "huge_limits" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
     tool_response {
       max_tokens = 999999
     }
@@ -450,7 +450,7 @@ mission "huge_limits" {
 			It("requires executor models even when no managed agent is referenced", func() {
 				hcl := minimalVarsHCL() + minimalModelHCL() + `
 mission "missing_executor" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   task "t" { objective = "Do work" }
 }
 `
@@ -462,8 +462,8 @@ mission "missing_executor" {
 			It("rejects managed agents assigned directly to a task", func() {
 				hcl := fullBaseHCL() + `
 mission "bad_task_agent" {
-  commander { model = models.anthropic.claude_sonnet_4 }
-  models = [models.anthropic.claude_sonnet_4]
+  commander { model = models.anthropic.claude_sonnet_4_6 }
+  models = [models.anthropic.claude_sonnet_4_6]
   task "t" {
     objective = "Do work"
     agents = [agents.test_agent]
@@ -478,8 +478,8 @@ mission "bad_task_agent" {
 			It("rejects mixing managed agents with mission task executors", func() {
 				hcl := fullBaseHCL() + `
 mission "mixed" {
-  commander { model = models.anthropic.claude_sonnet_4 }
-  models = [models.anthropic.claude_sonnet_4]
+  commander { model = models.anthropic.claude_sonnet_4_6 }
+  models = [models.anthropic.claude_sonnet_4_6]
   agents = [agents.test_agent]
   task "t" { objective = "Do work" }
 }
@@ -494,11 +494,11 @@ mission "mixed" {
 			It("rejects a task model outside the mission model pool", func() {
 				hcl := minimalVarsHCL() + minimalModelHCL() + `
 mission "bad_pool" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   models = [models.anthropic.claude_haiku_4_5]
   task "t" {
     objective = "Do work"
-    models = [models.anthropic.claude_sonnet_4]
+    models = [models.anthropic.claude_sonnet_4_6]
   }
 }
 `
@@ -523,7 +523,7 @@ mission "no_commander" {
 			})
 
 			It("rejects mission with zero tasks", func() {
-				m := config.Mission{Name: "empty", Commander: &config.MissionCommander{Model: "claude_sonnet_4"}, Models: []string{"claude_sonnet_4"}}
+				m := config.Mission{Name: "empty", Commander: &config.MissionCommander{Model: "claude_sonnet_4_6"}, Models: []string{"claude_sonnet_4_6"}}
 				models := []config.Model{{Provider: "anthropic", APIKey: "k"}}
 				err := m.Validate(models, nil, nil, nil)
 				Expect(err).To(HaveOccurred())
@@ -534,7 +534,7 @@ mission "no_commander" {
 				hcl := fullBaseHCL() + `
 mission "bad_agent" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
   agents    = [agents.test_agent]
   task "t" { objective = "Do work" }
@@ -552,9 +552,9 @@ mission "bad_agent" {
 				hcl := fullBaseHCL() + `
 mission "dup_tasks" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "same_name" { objective = "First" }
   task "same_name" { objective = "Second" }
 }
@@ -571,9 +571,9 @@ mission "dup_tasks" {
 				hcl := fullBaseHCL() + `
 mission "valid" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "a" { objective = "Task A" }
   task "b" {
     objective  = "Task B"
@@ -687,9 +687,9 @@ mission "valid" {
 				hcl := fullBaseHCL() + `
 mission "self_dep" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "loop" {
     objective  = "I depend on myself"
     depends_on = [tasks.loop]
@@ -717,9 +717,9 @@ mission "self_dep" {
 				hcl := fullBaseHCL() + `
 mission "bad_iter" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   dataset "items" { description = "Items" }
   task "work" {
     objective = "Do work"
@@ -741,9 +741,9 @@ mission "bad_iter" {
 				hcl := fullBaseHCL() + `
 mission "bad_iter2" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   dataset "items" { description = "Items" }
   task "work" {
     objective = "Do work"
@@ -765,9 +765,9 @@ mission "bad_iter2" {
 				hcl := fullBaseHCL() + `
 mission "bad_iter3" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   dataset "items" { description = "Items" }
   task "work" {
     objective = "Do work"
@@ -789,9 +789,9 @@ mission "bad_iter3" {
 				hcl := fullBaseHCL() + `
 mission "good_iter" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   dataset "items" { description = "Items" }
   task "work" {
     objective = "Do work"
@@ -817,9 +817,9 @@ mission "good_iter" {
 				hcl := fullBaseHCL() + `
 mission "linear" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "a" {
     objective = "A"
   }
@@ -842,9 +842,9 @@ mission "linear" {
 				hcl := fullBaseHCL() + `
 mission "cycle" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "a" {
     objective  = "Task A"
     depends_on = [tasks.b]
@@ -867,9 +867,9 @@ mission "cycle" {
 				hcl := fullBaseHCL() + `
 mission "long_cycle" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "a" {
     objective  = "Task A"
     depends_on = [tasks.c]
@@ -896,9 +896,9 @@ mission "long_cycle" {
 				hcl := fullBaseHCL() + `
 mission "diamond" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "root" { objective = "Root" }
   task "left" {
     objective  = "Left"
@@ -925,9 +925,9 @@ mission "diamond" {
 				hcl := fullBaseHCL() + `
 mission "transitive" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "a" { objective = "A" }
   task "b" {
     objective  = "B"
@@ -951,9 +951,9 @@ mission "transitive" {
 				hcl := fullBaseHCL() + `
 mission "deep_transitive" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "a" { objective = "A" }
   task "b" {
     objective  = "B"
@@ -979,9 +979,9 @@ mission "deep_transitive" {
 				hcl := fullBaseHCL() + `
 mission "diamond_ok" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "root" { objective = "Root" }
   task "left" {
     objective  = "Left"
@@ -1006,9 +1006,9 @@ mission "diamond_ok" {
 				hcl := fullBaseHCL() + `
 mission "fan_in" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "a" { objective = "A" }
   task "b" { objective = "B" }
   task "c" { objective = "C" }
@@ -1029,9 +1029,9 @@ mission "fan_in" {
 				hcl := fullBaseHCL() + `
 mission "valid_router" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "classify" {
     objective = "Classify input"
     router {
@@ -1058,9 +1058,9 @@ mission "valid_router" {
 				hcl := fullBaseHCL() + `
 mission "bad_router" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "start" { objective = "Start" }
   task "classify" {
     objective  = "Classify"
@@ -1090,9 +1090,9 @@ mission "bad_router" {
 				hcl := fullBaseHCL() + `
 mission "dep_on_dynamic" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "classify" {
     objective = "Classify"
     router {
@@ -1122,9 +1122,9 @@ mission "dep_on_dynamic" {
 				hcl := fullBaseHCL() + `
 mission "router_cycle" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "a" {
     objective = "A"
     router {
@@ -1157,9 +1157,9 @@ mission "router_cycle" {
 				hcl := fullBaseHCL() + `
 mission "self_route" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "loop" {
     objective = "Loop"
     router {
@@ -1183,9 +1183,9 @@ mission "self_route" {
 				hcl := fullBaseHCL() + `
 mission "par_router" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   dataset "items" { description = "Items" }
   task "work" {
     objective = "Work"
@@ -1215,9 +1215,9 @@ mission "par_router" {
 				hcl := fullBaseHCL() + `
 mission "multi_router" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "classify_a" {
     objective = "Classify A"
     router {
@@ -1250,9 +1250,9 @@ mission "multi_router" {
 				hcl := fullBaseHCL() + `
 mission "valid_sendto" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "start" {
     objective = "Start"
     send_to   = [tasks.next_a, tasks.next_b]
@@ -1270,9 +1270,9 @@ mission "valid_sendto" {
 				hcl := fullBaseHCL() + `
 mission "self_send" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "loop" {
     objective = "Loop"
     send_to   = [tasks.loop]
@@ -1291,9 +1291,9 @@ mission "self_send" {
 				hcl := fullBaseHCL() + `
 mission "both" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "start" {
     objective = "Start"
     send_to   = [tasks.next]
@@ -1320,9 +1320,9 @@ mission "both" {
 				hcl := fullBaseHCL() + `
 mission "sendto_dep" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "first"  { objective = "First" }
   task "sender" {
     objective  = "Sender"
@@ -1347,9 +1347,9 @@ mission "sendto_dep" {
 				hcl := fullBaseHCL() + `
 mission "dep_on_sendto" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "sender" {
     objective = "Send"
     send_to   = [tasks.dynamic]
@@ -1374,9 +1374,9 @@ mission "dep_on_sendto" {
 				hcl := fullBaseHCL() + `
 mission "sendto_cycle" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models = [models.anthropic.claude_sonnet_4]
+  models = [models.anthropic.claude_sonnet_4_6]
   task "a" {
     objective = "A"
     send_to   = [tasks.b]
@@ -1403,11 +1403,11 @@ mission "sendto_cycle" {
 				hcl := fullBaseHCL() + `
 mission "scoped" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
 
   agent "specialist" {
-    model       = models.anthropic.claude_sonnet_4
+    model       = models.anthropic.claude_sonnet_4_6
     personality = "Expert"
     tools       = [builtins.http.get]
   }
@@ -1423,7 +1423,7 @@ mission "scoped" {
 				Expect(cfg.Missions[0].LocalAgents).To(HaveLen(1))
 				Expect(cfg.Missions[0].LocalAgents[0].Name).To(Equal("specialist"))
 				Expect(cfg.Missions[0].LocalAgents[0].Personality).To(Equal("Expert"))
-				Expect(cfg.Missions[0].LocalAgents[0].Model).To(Equal("claude_sonnet_4"))
+				Expect(cfg.Missions[0].LocalAgents[0].Model).To(Equal("claude_sonnet_4_6"))
 				Expect(cfg.Missions[0].LocalAgents[0].Tools).To(ConsistOf("builtins.http.get"))
 			})
 
@@ -1431,11 +1431,11 @@ mission "scoped" {
 				hcl := fullBaseHCL() + `
 mission "mixed" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
 
   agent "local_helper" {
-    model       = models.anthropic.claude_sonnet_4
+    model       = models.anthropic.claude_sonnet_4_6
     personality = "Helpful"
   }
 
@@ -1455,11 +1455,11 @@ mission "mixed" {
 				hcl := fullBaseHCL() + `
 mission "task_scoped" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
 
   agent "specialist" {
-    model       = models.anthropic.claude_sonnet_4
+    model       = models.anthropic.claude_sonnet_4_6
     personality = "Expert"
   }
 
@@ -1479,9 +1479,9 @@ mission "task_scoped" {
 			It("allows two missions to each define a scoped agent with the same name", func() {
 				hcl := fullBaseHCL() + `
 mission "alpha" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agent "helper" {
-    model       = models.anthropic.claude_sonnet_4
+    model       = models.anthropic.claude_sonnet_4_6
     personality = "Alpha helper"
   }
   agents = [agents.helper]
@@ -1489,9 +1489,9 @@ mission "alpha" {
 }
 
 mission "beta" {
-  commander { model = models.anthropic.claude_sonnet_4 }
+  commander { model = models.anthropic.claude_sonnet_4_6 }
   agent "helper" {
-    model       = models.anthropic.claude_sonnet_4
+    model       = models.anthropic.claude_sonnet_4_6
     personality = "Beta helper"
   }
   agents = [agents.helper]
@@ -1512,11 +1512,11 @@ mission "beta" {
 				hcl := fullBaseHCL() + `
 mission "conflict" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
 
   agent "test_agent" {
-    model       = models.anthropic.claude_sonnet_4
+    model       = models.anthropic.claude_sonnet_4_6
     personality = "Conflict"
   }
 
@@ -1536,11 +1536,11 @@ mission "conflict" {
 				hcl := fullBaseHCL() + `
 mission "bad_tools" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
 
   agent "bad" {
-    model       = models.anthropic.claude_sonnet_4
+    model       = models.anthropic.claude_sonnet_4_6
     personality = "Bad"
     tools       = [plugins.nonexistent.tool]
   }
@@ -1558,11 +1558,11 @@ mission "bad_tools" {
 				hcl := fullBaseHCL() + `
 mission "valid_tools" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
 
   agent "good" {
-    model       = models.anthropic.claude_sonnet_4
+    model       = models.anthropic.claude_sonnet_4_6
     personality = "Good"
     tools       = [builtins.http.get]
   }

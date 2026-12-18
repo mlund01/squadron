@@ -38,7 +38,7 @@ For example, an existing mission might delegate both tasks to a managed agent:
 
 ```hcl
 mission "brief" {
-  commander { model = models.anthropic.claude_haiku_4_5 }
+  commander { model = models.anthropic.claude_haiku_5_5 }
   agents = [agents.researcher]
 
   task "collect" { objective = "Collect three facts." }
@@ -55,12 +55,12 @@ discretionary tools in the mission pool:
 
 ```hcl
 model_provider "anthropic" {
-  models = ["claude_haiku_4_5"]
+  models = ["claude_haiku_5_5"]
 }
 
 mission "brief" {
-  commander { model = models.anthropic.claude_haiku_4_5 }
-  models = [models.anthropic.claude_haiku_4_5]
+  commander { model = models.anthropic.claude_haiku_5_5 }
+  models = [models.anthropic.claude_haiku_5_5]
   tools  = [builtins.http.get] # Optional for task executors, never callable by commander
 
   task "collect" {

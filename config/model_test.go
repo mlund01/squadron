@@ -11,6 +11,50 @@ import (
 var _ = Describe("Model", func() {
 
 	Describe("parsing", func() {
+		It("resolves the current stable provider model keys", func() {
+			runtimemodels.Replace(map[string]runtimemodels.Connection{
+				"openai":    {Provider: "openai", APIKey: "test-key"},
+				"anthropic": {Provider: "anthropic", APIKey: "test-key"},
+				"gemini":    {Provider: "gemini", APIKey: "test-key"},
+			})
+			DeferCleanup(func() { runtimemodels.Replace(nil) })
+			_, f := writeFixture("config.hcl", `
+model_provider "openai" { models = ["gpt_6_2_sol"] }
+model_provider "anthropic" { models = ["claude_haiku_5_5"] }
+model_provider "gemini" { models = ["gemini_3_8_flash", "gemini_4_hydrogen"] }
+storage { backend = "sqlite" }
+`)
+			cfg, err := config.LoadFile(f)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cfg.Models).To(HaveLen(3))
+			Expect(cfg.Models[0].AvailableModels()["gpt_6_2_sol"]).To(Equal("gpt-6.2-sol"))
+			Expect(cfg.Models[1].AvailableModels()["claude_haiku_5_5"]).To(Equal("claude-haiku-5-5"))
+			Expect(cfg.Models[2].AvailableModels()["gemini_3_8_flash"]).To(Equal("gemini-3.8-flash"))
+			Expect(cfg.Models[2].AvailableModels()["gemini_4_hydrogen"]).To(Equal("gemini-4-hydrogen"))
+		})
+
+		It("rejects retired built-in keys with a replacement", func() {
+			runtimemodels.Replace(map[string]runtimemodels.Connection{"openai": {Provider: "openai", APIKey: "test-key"}})
+			DeferCleanup(func() { runtimemodels.Replace(nil) })
+			_, f := writeFixture("config.hcl", `
+model_provider "openai" { models = ["gpt_5"] }
+storage { backend = "sqlite" }
+`)
+			_, err := config.LoadFile(f)
+			Expect(err).To(MatchError(ContainSubstring(`model "gpt_5" is retired for provider "openai"; use "gpt_6_2_sol"`)))
+		})
+
+		It("reserves explicit mappings for OpenAI-compatible connections", func() {
+			runtimemodels.Replace(map[string]runtimemodels.Connection{"openai": {Provider: "openai", APIKey: "test-key"}})
+			DeferCleanup(func() { runtimemodels.Replace(nil) })
+			_, f := writeFixture("config.hcl", `
+model_provider "openai" { models = { old = "gpt-5" } }
+storage { backend = "sqlite" }
+`)
+			_, err := config.LoadFile(f)
+			Expect(err).To(MatchError(ContainSubstring("key-to-model mappings are only for OpenAI-compatible connections")))
+		})
+
 		It("parses a model_provider allow-list from its Command Center connection", func() {
 			runtimemodels.Replace(map[string]runtimemodels.Connection{"anthropic": {Provider: "anthropic", APIKey: "runtime-key", PromptCaching: true}})
 			DeferCleanup(func() { runtimemodels.Replace(nil) })
@@ -228,7 +272,7 @@ model "bad" {
 			}
 			available := m.AvailableModels()
 			Expect(available).To(HaveKey("gpt_4o"))
-			Expect(available).To(HaveKey("gpt_5"))
+			Expect(available).To(HaveKey("gpt_6_2_sol"))
 			Expect(available["gpt_4o"]).To(Equal("gpt-4o"))
 		})
 
@@ -254,11 +298,11 @@ model "bad" {
 				Provider: config.ProviderAnthropic,
 				APIKey:   "k",
 				Aliases: map[string]string{
-					"claude_sonnet_4": "my-custom-sonnet",
+					"claude_sonnet_4_6": "my-custom-sonnet",
 				},
 			}
 			available := m.AvailableModels()
-			Expect(available["claude_sonnet_4"]).To(Equal("my-custom-sonnet"))
+			Expect(available["claude_sonnet_4_6"]).To(Equal("my-custom-sonnet"))
 		})
 	})
 

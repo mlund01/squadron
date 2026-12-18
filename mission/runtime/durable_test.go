@@ -13,12 +13,18 @@ import (
 
 func TestRunIdentitySurvivesDurableRecovery(t *testing.T) {
 	runtimeStore := persistence.NewMemoryRuntimeStore()
-	harness, err := CreateDurableHarnessWithMaxParallel(runtimeStore, "run-identity", "commander-identity", []TaskDefinition{{Name: "work"}}, 1, "service_principal:sp-1")
+	harness, err := CreateDurableHarnessWithConnectorGrant(runtimeStore, "run-identity", "commander-identity", []TaskDefinition{{Name: "work"}}, 1, "service_principal:sp-1", "connector-grant")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := harness.Snapshot().RunAs; got != "service_principal:sp-1" {
 		t.Fatalf("new run identity = %q", got)
+	}
+	if got := harness.MCPExecutionGrant(); got != "connector-grant" {
+		t.Fatalf("new connector grant = %q", got)
+	}
+	if encoded, err := json.Marshal(harness.Snapshot()); err != nil || strings.Contains(string(encoded), "connector-grant") {
+		t.Fatalf("connector grant exposed in public snapshot: %s, %v", encoded, err)
 	}
 	if err := harness.Start(); err != nil {
 		t.Fatal(err)
@@ -42,6 +48,9 @@ func TestRunIdentitySurvivesDurableRecovery(t *testing.T) {
 	}
 	if got := restored.Snapshot().RunAs; got != "service_principal:sp-1" {
 		t.Fatalf("restored run identity = %q", got)
+	}
+	if got := restored.MCPExecutionGrant(); got != "connector-grant" {
+		t.Fatalf("restored connector grant = %q", got)
 	}
 }
 

@@ -19,7 +19,7 @@ configuration:
 
 ```hcl
 model_provider "anthropic" {
-  models = ["claude_haiku_4_5"]
+  models = ["claude_haiku_5_5"]
 }
 ```
 
@@ -32,8 +32,8 @@ Add this mission to a `.hcl` file in the same configuration directory:
 
 ```hcl
 mission "triage" {
-  commander { model = models.anthropic.claude_haiku_4_5 }
-  models = [models.anthropic.claude_haiku_4_5]
+  commander { model = models.anthropic.claude_haiku_5_5 }
+  models = [models.anthropic.claude_haiku_5_5]
 
   inputs = {
     request = string("Customer request")

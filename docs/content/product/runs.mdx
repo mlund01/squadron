@@ -15,6 +15,8 @@ The run dialog always appears, even when the mission has no configured inputs. I
 
 When multiple identities are available, choose one before starting the run. Squadron defaults to your user identity when it is eligible; otherwise it selects the first eligible service principal by name.
 
+For declared remote HTTPS MCP tools, the dialog checks whether the selected identity can list the connection's tools. It warns about missing authorization and links to the user's Profile or the service principal's authorization page. The warning does not block the run: conditional routes may never call that connection. If an MCP tool is called, the worker obtains that identity's authorization from Command Center at call time. A missing or expired authorization cannot use another identity's credential.
+
 ## Provide inputs
 
 Mission input fields come from the mission's HCL definition. Protected values are handled as inputs rather than rendered into configuration. File inputs are uploaded as structured content and materialized read-only by the worker.
@@ -66,7 +68,10 @@ separately recorded child run. The child has its own commander, inputs, identity
 and execution timeline.
 The selected execution identity is saved with the run before task work starts.
 Restarting the worker restores that identity, and a routed child run inherits
-it. Connection credentials are managed separately from this run identity.
+it. Command Center also issues a connector access grant for that execution;
+the worker saves it for recovery and carries it into a routed child. The grant
+does not appear in the run trace or model conversation. Connection credentials
+are managed separately from the run identity and grant.
 
 Only actual runtime records appear in these views. A newly started run may show
 ready tasks before its first commander turn has finished. While a commander or

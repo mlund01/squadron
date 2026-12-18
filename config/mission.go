@@ -705,7 +705,7 @@ func parseJSONObject(strVal string) (cty.Value, error) {
 	return cty.ObjectVal(ctyMap), nil
 }
 
-// isValidModelRef checks if a model reference (e.g., "claude_sonnet_4") is valid
+// isValidModelRef checks if a model reference (e.g., "claude_sonnet_5_5") is valid
 func isValidModelRef(modelRef string, models []Model) bool {
 	for _, m := range models {
 		if _, ok := m.AvailableModels()[modelRef]; ok {

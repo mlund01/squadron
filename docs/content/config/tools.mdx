@@ -42,7 +42,7 @@ Pause an agent mid-task and ask an operator a question:
 
 ```hcl
 agent "concierge" {
-  model = models.anthropic.claude_sonnet_4
+  model = models.anthropic.claude_sonnet_5_5
   tools = [builtins.human.ask]
 }
 ```

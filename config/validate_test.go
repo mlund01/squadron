@@ -14,9 +14,9 @@ var _ = Describe("LoadAndValidate (end-to-end)", func() {
 			hcl := fullBaseHCL() + `
 mission "test_mission" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models    = [models.anthropic.claude_sonnet_4]
+  models    = [models.anthropic.claude_sonnet_4_6]
 
   task "first" {
     objective = "Do something"
@@ -42,9 +42,9 @@ mission "test_mission" {
 				"missions.hcl": `
 mission "pipeline" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models    = [models.anthropic.claude_sonnet_4]
+  models    = [models.anthropic.claude_sonnet_4_6]
 
   task "step_one" {
     objective = "First step"
@@ -105,9 +105,9 @@ model "bad" {
 			hcl := fullBaseHCL() + `
 mission "cycled" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models    = [models.anthropic.claude_sonnet_4]
+  models    = [models.anthropic.claude_sonnet_4_6]
 
   task "a" {
     objective  = "A"
@@ -131,7 +131,7 @@ mission "cycled" {
 		It("rejects an unknown tool reference in an agent", func() {
 			hcl := minimalVarsHCL() + minimalModelHCL() + `
 agent "bad_agent" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Helpful"
   tools       = [builtins.http.get]
 }
@@ -175,7 +175,7 @@ tool "weather" {
 }
 
 agent "test_agent" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Helpful"
   tools       = [builtins.http.get, tools.weather]
 }
@@ -204,16 +204,16 @@ tool "weather" {
 }
 
 agent "researcher" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_4_6
   personality = "Research focused"
   tools       = [builtins.http.get, tools.weather]
 }
 
 mission "research_pipeline" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_4_6
   }
-  models    = [models.anthropic.claude_sonnet_4]
+  models    = [models.anthropic.claude_sonnet_4_6]
 
   input "city" {
     type        = "string"

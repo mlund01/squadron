@@ -10,7 +10,7 @@ Agents are AI assistants that can chat with users and execute tools.
 
 ```hcl
 agent "assistant" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_5_5
   personality = "Friendly, helpful, and concise"
   tools       = [
     builtins.http.get,
@@ -23,7 +23,7 @@ agent "assistant" {
 
 | Attribute | Type | Description |
 |-----------|------|-------------|
-| `model` | reference | Model reference (e.g., `models.anthropic.claude_sonnet_4`) |
+| `model` | reference | Model reference (e.g., `models.anthropic.claude_sonnet_5_5`) |
 | `personality` | string | Personality traits and behavioral guidance for the agent |
 | `tools` | list | Tools available to the agent (optional) |
 | `reasoning` | string | Native reasoning level: `"low"`, `"medium"`, or `"high"` (optional) |
@@ -35,7 +35,7 @@ agent a writable `memory` slot for an independent session:
 
 ```hcl
 agent "researcher" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_5_5
   personality = "Careful researcher"
 
   memory {
@@ -121,7 +121,7 @@ model and tool policy. See [Mission Runtime](/config/missions/runtime).
 
 ```hcl
 agent "coder" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_5_5
   personality = "Precise and methodical"
   tools       = [builtins.http.get]
 }
@@ -133,7 +133,7 @@ agent "researcher" {
 }
 
 agent "writer" {
-  model       = models.anthropic.claude_sonnet_4
+  model       = models.anthropic.claude_sonnet_5_5
   personality = "Creative and articulate"
   tools       = []  # No tools, just conversation
 }
@@ -161,7 +161,7 @@ You can configure the maximum token count for tool call responses before they're
 
 ```hcl
 agent "data_processor" {
-  model = models.anthropic.claude_sonnet_4
+  model = models.anthropic.claude_sonnet_5_5
   tools = [builtins.http.get]
 
   tool_response {
@@ -181,7 +181,7 @@ The same setting is available on the mission commander:
 ```hcl
 mission "example" {
   commander {
-    model = models.anthropic.claude_sonnet_4
+    model = models.anthropic.claude_sonnet_5_5
     tool_response {
       max_tokens = 32000
     }

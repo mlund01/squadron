@@ -11,8 +11,8 @@ var _ = Describe("Notification Config", func() {
 	missionWith := func(notificationBlock string, extra string) string {
 		return fullBaseHCL() + extra + `
 mission "m" {
-  commander { model = models.anthropic.claude_sonnet_4 }
-  models = [models.anthropic.claude_sonnet_4]
+  commander { model = models.anthropic.claude_sonnet_4_6 }
+  models = [models.anthropic.claude_sonnet_4_6]
 ` + notificationBlock + `
   task "run" { objective = "do the thing" }
 }

@@ -1,12 +1,15 @@
 // Package commandcenter manages the local connection profile for a Squadron
 // worker. It is deliberately separate from project HCL because the worker
-// credential is a machine secret, not mission configuration.
+// signing key is a machine secret, not mission configuration.
 package commandcenter
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/mlund01/squadron-wire/workeridentity"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,8 +20,9 @@ var ErrNotConfigured = errors.New("command center connection is not configured")
 const profileFileName = "command-center.json"
 
 type Profile struct {
-	URL              string `json:"url"`
-	WorkerCredential string `json:"workerCredential"`
+	URL        string `json:"url"`
+	WorkerID   string `json:"workerId"`
+	PrivateKey string `json:"privateKey"`
 }
 
 func ProfilePath(home string) string {
@@ -45,11 +49,19 @@ func Load(home string) (Profile, error) {
 }
 
 func (p Profile) Validate() error {
-	if strings.TrimSpace(p.URL) == "" {
-		return fmt.Errorf("command center profile: URL is required")
+	u, err := url.Parse(p.URL)
+	if err != nil || u.Scheme != "wss" || u.Host == "" || u.User != nil || u.Path != "/ws" || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("command center profile: a secure WebSocket URL ending in /ws is required")
 	}
-	if strings.TrimSpace(p.WorkerCredential) == "" {
-		return fmt.Errorf("command center profile: worker credential is required")
+	if strings.TrimSpace(p.WorkerID) == "" {
+		return fmt.Errorf("command center profile: worker ID is required")
+	}
+	data, err := base64.RawStdEncoding.DecodeString(p.PrivateKey)
+	if err != nil {
+		return fmt.Errorf("command center profile: invalid private key")
+	}
+	if _, err := workeridentity.ParsePrivateKey(data); err != nil {
+		return fmt.Errorf("command center profile: invalid private key")
 	}
 	return nil
 }

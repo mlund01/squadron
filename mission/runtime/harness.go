@@ -428,6 +428,7 @@ func (e *ExecutionLeaseLostError) Error() string {
 type Checkpoint struct {
 	RunID                 string
 	RunAs                 string
+	MCPExecutionGrant     string
 	RunState              RunState
 	Commander             CommanderSession
 	Revision              uint64
@@ -460,12 +461,13 @@ type Checkpoint struct {
 type Harness struct {
 	mu sync.RWMutex
 
-	runID       string
-	runAs       string
-	runState    RunState
-	commander   CommanderSession
-	revision    uint64
-	maxParallel int
+	runID             string
+	runAs             string
+	mcpExecutionGrant string
+	runState          RunState
+	commander         CommanderSession
+	revision          uint64
+	maxParallel       int
 
 	tasks                 map[string]TaskDefinition
 	taskStates            map[string]TaskState
@@ -1430,6 +1432,7 @@ func RestoreHarness(checkpoint Checkpoint) (*Harness, error) {
 	return &Harness{
 		runID:                 checkpoint.RunID,
 		runAs:                 checkpoint.RunAs,
+		mcpExecutionGrant:     checkpoint.MCPExecutionGrant,
 		runState:              checkpoint.RunState,
 		commander:             checkpoint.Commander,
 		revision:              checkpoint.Revision,
@@ -2149,6 +2152,7 @@ func (h *Harness) checkpointLocked() Checkpoint {
 	return Checkpoint{
 		RunID:                 h.runID,
 		RunAs:                 h.runAs,
+		MCPExecutionGrant:     h.mcpExecutionGrant,
 		RunState:              h.runState,
 		Commander:             h.commander,
 		Revision:              h.revision,

@@ -283,7 +283,7 @@ func TestRunnerRejectsManagedAgentDispatchWithoutStartingMission(t *testing.T) {
 	}{
 		{name: "missing executor policy", mission: testMission("old_mission", []config.Task{testTask("work", "Do the work")})},
 		{name: "managed agent at task level", mission: config.Mission{
-			Name: "old_task", Commander: &config.MissionCommander{Model: "claude_sonnet_4"}, Models: []string{"claude_sonnet_4"},
+			Name: "old_task", Commander: &config.MissionCommander{Model: "claude_sonnet_4_6"}, Models: []string{"claude_sonnet_4_6"},
 			Tasks: []config.Task{{Name: "work", RawObjective: "Do the work", Agents: []string{"worker"}}},
 		}},
 	}

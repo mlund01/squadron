@@ -46,8 +46,8 @@ var engageCmd = &cobra.Command{
 
 Squadron connects to a Command Center that has already been deployed for
 this workspace. On its first interactive start, Squadron asks for the
-Command Center URL and one-time enrollment code. It creates a local signing
-key in .squadron/command-center.json beside this project.
+Command Center URL and displays a pairing code to enter in workspace settings.
+It creates a local signing key in .squadron/command-center.json beside this project.
 
 Squadron runs in the background and installs as a system service (launchd
 on macOS, systemd on Linux) so it starts automatically on boot.

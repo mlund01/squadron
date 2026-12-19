@@ -62,4 +62,6 @@ Managed agent sessions also offer **Run as** when starting a new session. The de
 
 On a workspace's **Connections** page, the connection context defaults to the signed-in user. Users who may run as a service principal in that workspace can select it to inspect the tools available through its MCP authorization. Remote public HTTPS MCP tool lists are fetched for the selected identity; local MCP and plugin tool lists remain the worker's shared snapshot. Missing or stale authorization is shown explicitly instead of appearing as an empty tool list.
 
+Select a plugin connection to inspect its reported tools and configuration. For a plugin using local source, **View local source** opens its files and a read-only source viewer. The viewer can expand to full screen.
+
 An MCP authorization is bound to the server URL used when it was granted. If that URL changes in workspace configuration, the identity must authorize the updated connection before its tools can be inspected.

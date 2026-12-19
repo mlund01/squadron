@@ -34,7 +34,7 @@ Each workspace can enroll one Squadron worker. The worker generates a pairing co
 
 ## Connect the worker
 
-Run `squadron engage` from the project directory. On first use, Squadron asks for the workspace worker URL and displays a pairing code to enter in Command Center. It saves its private key and worker ID in `.squadron/command-center.json` with owner-only permissions. The code is not stored after enrollment.
+Run `squadron engage` from the project directory. Copy the worker URL from the **Runner connection** section of workspace **Settings** and enter it in the terminal. Squadron displays a pairing code. Enter that code in Settings, select **Pair runner**, then press Enter in the terminal. The workspace displays the connected status when the runner starts. Squadron saves its private key and worker ID in `.squadron/command-center.json` with owner-only permissions. The code is not stored after enrollment.
 
 The connection profile is intentionally separate from HCL because the worker signing key is a machine secret. Engage reconnects automatically, exchanges signed proofs for short-lived access tokens, and uses a fresh proof on each connection request. Worker traffic uses HTTPS and WSS by default. For same-machine local development, Command Center can explicitly allow HTTP and WS with `COMMAND_CENTER_ALLOW_INSECURE_LOCAL_WORKER=true`. For a separately managed private CA, set `SQUADRON_COMMAND_CENTER_CA_FILE` to its PEM certificate bundle when enrolling; the worker saves the path in its local profile for later reconnects.
 

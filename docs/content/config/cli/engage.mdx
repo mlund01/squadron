@@ -16,7 +16,7 @@ Run `engage` from the root of the Squadron project. The configuration path deter
 
 ## First connection
 
-On the first interactive run, Squadron asks for the secure WebSocket URL and one-time enrollment code from the workspace's connection details. It generates a signing key and stores the private key and worker ID in `.squadron/command-center.json` with owner-only permissions.
+On the first interactive run, Squadron asks for the workspace worker URL and displays a pairing code to enter in Command Center. It generates a signing key and stores the private key and worker ID in `.squadron/command-center.json` with owner-only permissions.
 
 The worker key is deliberately not part of HCL. It identifies the machine connection to one workspace and should not be committed to a repository.
 

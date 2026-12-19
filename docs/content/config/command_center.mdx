@@ -8,19 +8,19 @@ The connection between a Squadron worker and its Command Center workspace is est
 
 ## Enroll a worker
 
-1. In the product, create a workspace and select **Connect runner**. Copy the secure WebSocket URL and one-time enrollment code. The code expires after 10 minutes and is shown once.
-2. Run `squadron engage` from the project directory. Enter the URL and code when prompted.
-3. Squadron generates a P-256 signing key locally, sends only its public key to Command Center, and saves the private key and worker ID in `.squadron/command-center.json` with owner-only permissions.
+1. Create a workspace and select **Connect runner**. Copy the worker URL.
+2. Run `squadron engage` from the project directory and enter the URL. Squadron displays a pairing code.
+3. Enter that code in Command Center, then return to the terminal and press Enter. Squadron sends its public key and saves its private key and worker ID in `.squadron/command-center.json` with owner-only permissions.
 
-After enrollment, the worker signs a short-lived token request and sends a fresh request proof for each WebSocket connection and worker HTTP call. It reconnects automatically. The enrollment code is not needed again.
+After enrollment, the worker signs a short-lived token request and sends a fresh request proof for each WebSocket connection and worker HTTP call. It reconnects automatically. The pairing code is not needed again.
 
-The worker connection requires HTTPS and WSS. With Command Center's local worker TLS endpoint, **Connect runner** provides a one-time setup bundle. Paste it into `squadron engage`; Squadron pins the included server certificate in its local profile and verifies its server name and expiry. You do not need to install a private CA. Keep Command Center's local certificate volume across restarts.
+The worker connection uses HTTPS and WSS by default. For same-machine development, set `COMMAND_CENTER_ALLOW_INSECURE_LOCAL_WORKER=true` with a loopback HTTP public URL to allow WS. Keep the Command Center port bound to loopback. This override deliberately removes transport encryption; use HTTPS for remote connections.
 
 For a separately managed private CA, set `SQUADRON_COMMAND_CENTER_CA_FILE` to a PEM certificate bundle before enrolling the worker. Squadron adds these certificates to the platform trust store and still verifies the server name. The CA file path is saved in the local worker profile so the file must remain available when the worker reconnects.
 
 ## Replace a worker
 
-An administrator revokes the current worker from its connection details, then creates a new enrollment code. Revocation invalidates access tokens and closes the current connection. Keep the private key file out of source control and container images.
+An administrator revokes the current worker from its connection details, then enters the new worker's pairing code. Revocation invalidates access tokens and closes the current connection. Keep the private key file out of source control and container images.
 
 ## See also
 

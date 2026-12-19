@@ -46,6 +46,46 @@ func localTLSTestServer(t *testing.T, handler http.Handler) (*httptest.Server, s
 	return server, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
+func TestExplicitLocalHTTPEnrollmentAndReconnect(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/internal/worker/enroll":
+			var body struct {
+				Secret string `json:"enrollmentSecret"`
+			}
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body.Secret != "worker-code" {
+				t.Error("wrong pairing code")
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"workerId": "worker-1", "selectedProtocolVersion": 1})
+		case "/internal/worker/token":
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "test-access-token", "token_type": "DPoP", "expires_in": 300})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	workerURL := "ws://" + strings.TrimPrefix(server.URL, "http://") + "/ws"
+	home := t.TempDir()
+	profile, err := EnrollLocal(context.Background(), home, workerURL, "worker-code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(home, profile); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Load(home)
+	if err != nil || !loaded.InsecureLocal {
+		t.Fatalf("saved local profile: %#v, %v", loaded, err)
+	}
+	identity, err := NewIdentity(loaded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := identity.Headers(context.Background(), http.MethodGet, server.URL+"/ws"); err != nil {
+		t.Fatalf("local reconnect: %v", err)
+	}
+}
+
 func TestPinnedLocalCertificateEnrollmentAndReconnect(t *testing.T) {
 	t.Setenv("SQUADRON_COMMAND_CENTER_CA_FILE", "")
 	server, certificatePEM := localTLSTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

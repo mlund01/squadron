@@ -70,7 +70,7 @@ Or grab a binary from [GitHub Releases](https://github.com/mlund01/squadron/rele
 squadron quickstart
 
 # Connect this workspace worker to its Command Center
-# (the first interactive run asks for the secure URL and one-time enrollment code)
+# (the first interactive run asks for the worker URL and shows a pairing code)
 squadron engage
 
 # Add an Anthropic model provider from the workspace Settings page
@@ -92,7 +92,7 @@ Full walkthrough: [Quick Start](https://docs.squadron.sh/getting-started/quickst
 
 **Scheduled, webhook-triggered, budgeted.** Create [schedules](https://docs.squadron.sh/product/schedules) in the Squadron product with a permitted run-as identity. Missions can declare a `trigger` block (webhook) and a [`budget` block](https://docs.squadron.sh/config/missions/budgets) that halts a run when token or dollar caps are reached.
 
-**Command Center.** Deploy Command Center as the workspace hub, then run `squadron engage` in the workspace to connect its runner. The first interactive run uses a one-time enrollment code and saves a worker-generated private key in `.squadron/command-center.json`; mission configuration remains separate.
+**Command Center.** Deploy Command Center as the workspace hub, then run `squadron engage` in the workspace to connect its runner. The first interactive run shows a worker-generated pairing code to enter in the workspace settings and saves a worker-generated private key in `.squadron/command-center.json`; mission configuration remains separate.
 
 ## How does it compare?
 

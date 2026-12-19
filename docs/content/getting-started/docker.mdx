@@ -37,7 +37,7 @@ docker run -it \
   ghcr.io/mlund01/squadron engage
 ```
 
-- `-it` is required for first-time interactive setup. Squadron asks for the deployed product's secure WebSocket URL and a one-time enrollment code.
+- `-it` is required for first-time interactive setup. Squadron asks for the workspace worker URL and shows a pairing code to enter in the product.
 - Persist `/config/.squadron/`; it contains the protected worker connection profile and mission state.
 - No inbound port is required. The worker connects outbound to the deployed Squadron product.
 

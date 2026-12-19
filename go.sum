@@ -164,6 +164,8 @@ github.com/mlund01/squadron-sdk v0.0.32-0.20260924033410-dcadd2e0f84f h1:L/nKVf0
 github.com/mlund01/squadron-sdk v0.0.32-0.20260924033410-dcadd2e0f84f/go.mod h1:pAx3fSqD4TLliuWQqawosGCk6t4waUlmj35RFGQPlhA=
 github.com/mlund01/squadron-wire v0.0.44-0.20261218152707-b7f4704910b6 h1:oeigy4Vf6656VlhkbBk18lwVq5N7yqn6U6paR4pC1Go=
 github.com/mlund01/squadron-wire v0.0.44-0.20261218152707-b7f4704910b6/go.mod h1:hlm7bPg/dHlV5drugBy/yoc2MByoJz8gCxYc4PFroFw=
+github.com/mlund01/squadron-wire v0.0.44-0.20261219015512-32618e306358 h1:irWdng0ZpOZFEkoUJ1EBOMmlXpbIgV7yyTqpltAy/iE=
+github.com/mlund01/squadron-wire v0.0.44-0.20261219015512-32618e306358/go.mod h1:hlm7bPg/dHlV5drugBy/yoc2MByoJz8gCxYc4PFroFw=
 github.com/muesli/reflow v0.3.0 h1:IFsN6K9NfGtjeggFP+68I4chLZV2yIKsXJFNZ+eWh6s=
 github.com/muesli/reflow v0.3.0/go.mod h1:pbwTDkVPibjO2kyvBQRBxTWEEGDGq0FlB1BIKtnHY/8=
 github.com/muesli/termenv v0.16.0 h1:S5AlUN9dENB57rsbnkPyfdGuWIlkmzJjbFf0Tf5FWUc=

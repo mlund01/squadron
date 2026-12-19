@@ -25,6 +25,7 @@ type Profile struct {
 	PrivateKey        string `json:"privateKey"`
 	CAFile            string `json:"caFile,omitempty"`
 	ServerCertificate string `json:"serverCertificate,omitempty"`
+	InsecureLocal     bool   `json:"insecureLocal,omitempty"`
 }
 
 func ProfilePath(home string) string {
@@ -52,8 +53,13 @@ func Load(home string) (Profile, error) {
 
 func (p Profile) Validate() error {
 	u, err := url.Parse(p.URL)
-	if err != nil || u.Scheme != "wss" || u.Host == "" || u.User != nil || u.Path != "/ws" || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.Host == "" || u.User != nil || u.Path != "/ws" || u.RawQuery != "" || u.Fragment != "" ||
+		(u.Scheme != "wss" && !(p.InsecureLocal && u.Scheme == "ws" && isLoopbackHost(u.Hostname()))) ||
+		(p.InsecureLocal && u.Scheme != "ws") {
 		return fmt.Errorf("command center profile: a secure WebSocket URL ending in /ws is required")
+	}
+	if p.InsecureLocal && (p.CAFile != "" || p.ServerCertificate != "") {
+		return errors.New("command center profile: local HTTP cannot use TLS certificates")
 	}
 	if strings.TrimSpace(p.WorkerID) == "" {
 		return fmt.Errorf("command center profile: worker ID is required")

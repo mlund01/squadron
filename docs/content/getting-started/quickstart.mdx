@@ -15,7 +15,7 @@ cd my-squadron
 
 ## 2. Create a workspace
 
-In the Squadron product, create a workspace and an enrollment code. Keep the secure WebSocket URL and one-time code ready. Each workspace enrolls one worker.
+In the Squadron product, create a workspace and open **Connect runner**. Copy the worker URL. Each workspace enrolls one worker.
 
 ## 3. Engage Squadron
 
@@ -27,7 +27,7 @@ On a fresh interactive project, the wizard:
 
 - Selects an LLM provider
 - Optionally generates a starter mission
-- Prompts for the secure workspace WebSocket URL and one-time enrollment code
+- Prompts for the workspace worker URL and shows a pairing code to enter in Command Center
 - Starts the worker and installs its user-level system service
 
 The worker-generated private key is saved under `.squadron/`, not in HCL.

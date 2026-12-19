@@ -7,7 +7,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strings"
 	"sync"
 	"time"
 
@@ -48,6 +47,7 @@ type Client struct {
 	workerIdentity          *commandcenter.Identity
 	workerCAFile            string
 	workerServerCertificate string
+	workerInsecureLocal     bool
 	httpClient              *http.Client
 	// Successfully acknowledged releases need no retry during this process.
 	releasedMCPGrants sync.Map
@@ -126,6 +126,7 @@ func (c *Client) ConfigureWorkerIdentity(profile commandcenter.Profile) error {
 	c.workerIdentity = identity
 	c.workerCAFile = profile.CAFile
 	c.workerServerCertificate = profile.ServerCertificate
+	c.workerInsecureLocal = profile.InsecureLocal
 	c.httpClient = &http.Client{Timeout: 2 * time.Minute, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return nil
 }
@@ -236,11 +237,11 @@ func (c *Client) Connect() error {
 func (c *Client) connectToURL(url string) error {
 	headers := make(http.Header)
 	if c.workerIdentity != nil {
-		if !strings.HasPrefix(url, "wss://") {
-			return fmt.Errorf("worker connection requires wss")
+		base, err := commandcenter.HTTPBase(url, c.workerInsecureLocal)
+		if err != nil {
+			return err
 		}
-		var err error
-		headers, err = c.workerIdentity.Headers(c.ctx, http.MethodGet, "https://"+strings.TrimPrefix(url, "wss://"))
+		headers, err = c.workerIdentity.Headers(c.ctx, http.MethodGet, base+"/ws")
 		if err != nil {
 			return fmt.Errorf("authorize Command Center connection: %w", err)
 		}

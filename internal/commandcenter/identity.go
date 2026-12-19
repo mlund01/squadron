@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdsa"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -23,11 +24,32 @@ import (
 )
 
 func HTTPSBase(websocketURL string) (string, error) {
+	return HTTPBase(websocketURL, false)
+}
+
+func HTTPBase(websocketURL string, insecureLocal bool) (string, error) {
 	u, err := url.Parse(websocketURL)
-	if err != nil || u.Scheme != "wss" || u.Host == "" || u.User != nil || u.Path != "/ws" || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.Host == "" || u.User != nil || u.Path != "/ws" || u.RawQuery != "" || u.Fragment != "" {
+		return "", errors.New("a secure Command Center WebSocket URL ending in /ws is required")
+	}
+	if insecureLocal && u.Scheme == "ws" && isLoopbackHost(u.Hostname()) {
+		return "http://" + u.Host, nil
+	}
+	if insecureLocal {
+		return "", errors.New("local HTTP worker transport requires a loopback WebSocket URL")
+	}
+	if u.Scheme != "wss" {
 		return "", errors.New("a secure Command Center WebSocket URL ending in /ws is required")
 	}
 	return "https://" + u.Host, nil
+}
+
+func NewWorkerPairingCode() (string, error) {
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(secret), nil
 }
 
 // Enroll generates the signing key on the worker. Only its public half and a
@@ -58,18 +80,29 @@ func EnrollWithPinnedCertificate(ctx context.Context, home, websocketURL, invita
 	if err != nil {
 		return Profile{}, err
 	}
-	return enrollWithHTTPClient(ctx, home, websocketURL, invitation, client, certificatePEM)
+	return enrollWithHTTPClient(ctx, home, websocketURL, invitation, client, certificatePEM, false)
+}
+
+func EnrollLocal(ctx context.Context, home, websocketURL, pairingCode string) (Profile, error) {
+	if _, err := HTTPBase(websocketURL, true); err != nil {
+		return Profile{}, err
+	}
+	client, err := newHTTPClient("", "")
+	if err != nil {
+		return Profile{}, err
+	}
+	return enrollWithHTTPClient(ctx, home, websocketURL, pairingCode, client, "", true)
 }
 
 func EnrollWithHTTPClient(ctx context.Context, home, websocketURL, invitation string, client *http.Client) (Profile, error) {
-	return enrollWithHTTPClient(ctx, home, websocketURL, invitation, client, "")
+	return enrollWithHTTPClient(ctx, home, websocketURL, invitation, client, "", false)
 }
 
-func enrollWithHTTPClient(ctx context.Context, home, websocketURL, invitation string, client *http.Client, certificatePEM string) (Profile, error) {
+func enrollWithHTTPClient(ctx context.Context, home, websocketURL, invitation string, client *http.Client, certificatePEM string, insecureLocal bool) (Profile, error) {
 	if client == nil {
 		return Profile{}, errors.New("HTTP client is required")
 	}
-	base, err := HTTPSBase(websocketURL)
+	base, err := HTTPBase(websocketURL, insecureLocal)
 	if err != nil {
 		return Profile{}, err
 	}
@@ -152,7 +185,7 @@ func enrollWithHTTPClient(ctx context.Context, home, websocketURL, invitation st
 		return Profile{}, err
 	}
 	caFile := os.Getenv(caFileEnv)
-	if certificatePEM != "" {
+	if certificatePEM != "" || insecureLocal {
 		caFile = ""
 	}
 	if caFile != "" {
@@ -161,7 +194,7 @@ func enrollWithHTTPClient(ctx context.Context, home, websocketURL, invitation st
 			return Profile{}, fmt.Errorf("resolve Command Center CA file: %w", err)
 		}
 	}
-	profile := Profile{URL: websocketURL, WorkerID: result.WorkerID, PrivateKey: base64.RawStdEncoding.EncodeToString(private), CAFile: caFile, ServerCertificate: certificatePEM}
+	profile := Profile{URL: websocketURL, WorkerID: result.WorkerID, PrivateKey: base64.RawStdEncoding.EncodeToString(private), CAFile: caFile, ServerCertificate: certificatePEM, InsecureLocal: insecureLocal}
 	return profile, profile.Validate()
 }
 
@@ -200,7 +233,7 @@ func NewIdentityWithHTTPClient(profile Profile, client *http.Client) (*Identity,
 	if client == nil {
 		return nil, errors.New("HTTP client is required")
 	}
-	base, _ := HTTPSBase(profile.URL)
+	base, _ := HTTPBase(profile.URL, profile.InsecureLocal)
 	private, _ := base64.RawStdEncoding.DecodeString(profile.PrivateKey)
 	key, _ := workeridentity.ParsePrivateKey(private)
 	return &Identity{workerID: profile.WorkerID, key: key, base: base, client: client}, nil

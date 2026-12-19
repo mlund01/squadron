@@ -64,8 +64,37 @@ func TestProfileRequiresSecureWorkerURL(t *testing.T) {
 	if err := profile.Validate(); err == nil {
 		t.Fatal("plaintext worker URL accepted")
 	}
+	profile.InsecureLocal = true
+	if err := profile.Validate(); err != nil {
+		t.Fatalf("explicit local override rejected: %v", err)
+	}
+	profile.URL = "ws://command.example.com/ws"
+	if err := profile.Validate(); err == nil {
+		t.Fatal("accepted remote plaintext worker URL")
+	}
+	profile.InsecureLocal = false
 	profile.URL = "wss://command.example.com/ws"
 	if err := profile.Validate(); err != nil {
 		t.Fatalf("secure profile rejected: %v", err)
+	}
+}
+
+func TestLocalHTTPBaseRequiresExplicitLoopbackOverride(t *testing.T) {
+	if _, err := HTTPBase("ws://localhost:8080/ws", false); err == nil {
+		t.Fatal("accepted plaintext without override")
+	}
+	if got, err := HTTPBase("ws://localhost:8080/ws", true); err != nil || got != "http://localhost:8080" {
+		t.Fatalf("local base = %q, %v", got, err)
+	}
+	if _, err := HTTPBase("ws://remote.example/ws", true); err == nil {
+		t.Fatal("accepted remote plaintext")
+	}
+	code, err := NewWorkerPairingCode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := base64.RawURLEncoding.DecodeString(code)
+	if err != nil || len(decoded) != 32 {
+		t.Fatalf("pairing code has insufficient entropy: %v", err)
 	}
 }

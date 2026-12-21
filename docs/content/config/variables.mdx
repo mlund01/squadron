@@ -40,6 +40,8 @@ mcp "internal" {
 
 Sensitive values cannot be used in mission objectives, agent instructions, URLs, or other general configuration expressions. They can be referenced in MCP headers and environment settings, MCP OAuth client secrets, gateway settings, and plugin settings explicitly declared as credentials by the plugin. The runner resolves these values only when configuring the corresponding connection or process.
 
+Authenticated tool discovery is one such operation: a server may require its credential before it will list tools. Credentials are resolved for that trusted connection, not substituted into model-generated tool arguments. Known secret values in returned tool metadata are rejected before a model request is sent.
+
 An already-running MCP connection or plugin process can retain the credential it was configured with. Restart the runner after rotating a workspace secret used by one of these connections so new calls use the updated value. This is separate from Command Center's identity-scoped connector authorization and token refresh.
 
 A connector that receives a credential is trusted with it. Squadron cannot prevent arbitrary connector code or an external service from deliberately returning or transforming a credential; use connectors you trust and give them only the access they need.

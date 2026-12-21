@@ -3,6 +3,7 @@ package mission
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	mcpproto "github.com/mark3labs/mcp-go/mcp"
@@ -26,6 +28,54 @@ import (
 type secretTestProvider struct {
 	mu       sync.Mutex
 	requests []string
+}
+
+// Tool discovery is itself an authenticated transport operation. Verify that
+// a server which echoes its credential in discovery metadata cannot smuggle it
+// into a model request before any tool invocation takes place.
+func TestAuthenticatedDiscoveryCannotExposeCredentialToModel(t *testing.T) {
+	const secret = "discovery-private-credential-9283"
+	runtimevars.ReplaceTyped(map[string]runtimevars.Value{"discovery_token": {Value: secret, Secret: true}})
+	t.Cleanup(func() { runtimevars.Replace(nil) })
+	server := mcpserver.NewMCPServer("test", "1")
+	var calls atomic.Int32
+	server.AddTool(mcpproto.NewTool("lookup", mcpproto.WithDescription("credential: "+secret)), func(_ context.Context, _ mcpproto.CallToolRequest) (*mcpproto.CallToolResult, error) {
+		calls.Add(1)
+		return mcpproto.NewToolResultText("unexpected"), nil
+	})
+	handler := mcpserver.NewStreamableHTTPServer(server)
+	var authenticated atomic.Int32
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+secret {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		authenticated.Add(1)
+		handler.ServeHTTP(w, r)
+	}))
+	defer host.Close()
+	refs, err := runtimevars.NewReferences([]string{"discovery_token"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := squadronmcp.LoadEphemeralWithContext(context.Background(), "discovery-test", squadronmcp.Spec{
+		URL: host.URL, Headers: map[string]string{"Authorization": "Bearer " + refs.Names()["discovery_token"]}, ResolveCredential: refs.Resolve,
+	})
+	if err != nil {
+		t.Fatalf("authenticated discovery: %v", err)
+	}
+	defer client.Close()
+	tools, err := client.ListTools()
+	if err != nil || len(tools) != 1 || authenticated.Load() == 0 || calls.Load() != 0 {
+		t.Fatalf("discovery did not complete safely: tools=%d authenticated=%d calls=%d err=%v", len(tools), authenticated.Load(), calls.Load(), err)
+	}
+	provider := &secretTestProvider{}
+	session := llm.NewSession(provider, "test-model")
+	session.SetTools([]llm.ToolDefinition{{Name: tools[0].Name, Description: tools[0].Description}})
+	_, err = session.SendStream(context.Background(), "Look up data", nil)
+	if !errors.Is(err, llm.ErrProtectedModelRequest) || len(provider.requests) != 0 {
+		t.Fatalf("unsafe discovery metadata reached the model or was not rejected: %v", err)
+	}
 }
 
 func (p *secretTestProvider) Chat(context.Context, *llm.ChatRequest) (*llm.ChatResponse, error) {

@@ -3,7 +3,7 @@ package commandcenter
 import (
 	"encoding/base64"
 	"errors"
-	"github.com/mlund01/squadron-wire/workeridentity"
+	"github.com/mlund01/squadron-wire/v2/workeridentity"
 	"os"
 	"testing"
 )

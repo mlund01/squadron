@@ -13,7 +13,7 @@ import (
 	"squadron/config/runtimevars"
 	"squadron/store"
 
-	"github.com/mlund01/squadron-wire/protocol"
+	"github.com/mlund01/squadron-wire/v2/protocol"
 )
 
 // StoringMissionHandler is a MissionHandler decorator that persists every event

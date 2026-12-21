@@ -3,7 +3,7 @@ package wsbridge_test
 import (
 	"testing"
 
-	"github.com/mlund01/squadron-wire/protocol"
+	"github.com/mlund01/squadron-wire/v2/protocol"
 
 	"squadron/config"
 	"squadron/wsbridge"

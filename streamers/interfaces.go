@@ -1,6 +1,6 @@
 package streamers
 
-import "github.com/mlund01/squadron-wire/protocol"
+import "github.com/mlund01/squadron-wire/v2/protocol"
 
 // ChatHandler defines the interface for handling chat I/O
 // Different implementations can handle stdout/stdin, SSE, websocket, etc.

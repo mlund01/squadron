@@ -1,6 +1,6 @@
 package streamers
 
-import "github.com/mlund01/squadron-wire/protocol"
+import "github.com/mlund01/squadron-wire/v2/protocol"
 
 // EventMissionIssue is the event type for advisory issues raised during a
 // mission run — budget breaches, provider outages, tool errors, etc. It is

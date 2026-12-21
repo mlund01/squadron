@@ -26,7 +26,7 @@ var upgradeCmd = &cobra.Command{
 
 func init() {
 	rootCmd.AddCommand(upgradeCmd)
-	upgradeCmd.Flags().StringVar(&upgradeVersion, "version", "", "Specific version to install (e.g., v0.0.12)")
+	upgradeCmd.Flags().StringVar(&upgradeVersion, "version", "", "Specific version to install (e.g., v1.0.0)")
 }
 
 func runUpgrade(cmd *cobra.Command, args []string) error {
@@ -39,12 +39,18 @@ func runUpgrade(cmd *cobra.Command, args []string) error {
 		if !strings.HasPrefix(tag, "v") {
 			tag = "v" + tag
 		}
+		if !currentReleaseTag(tag) {
+			return fmt.Errorf("release %q is outside the current release channel", tag)
+		}
 		release, err = fetchRelease(squadronGitHubOwner, squadronGitHubRepo, tag)
 	} else {
 		release, err = fetchLatestRelease(squadronGitHubOwner, squadronGitHubRepo)
 	}
 	if err != nil {
 		return err
+	}
+	if !currentReleaseTag(release.TagName) || release.Draft || release.Prerelease {
+		return fmt.Errorf("release %q is outside the current release channel", release.TagName)
 	}
 
 	targetVersion := strings.TrimPrefix(release.TagName, "v")

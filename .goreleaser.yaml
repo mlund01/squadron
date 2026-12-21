@@ -32,6 +32,8 @@ changelog:
   use: github-native
 
 release:
+  # GitHub's repository-wide latest endpoint is reserved for the 0.0.x line.
+  make_latest: false
   github:
     owner: mlund01
     name: squadron

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mlund01/squadron-wire/protocol"
+	"github.com/mlund01/squadron-wire/v2/protocol"
 	"github.com/zclconf/go-cty/cty"
 
 	"squadron/agent/internal/prompts"

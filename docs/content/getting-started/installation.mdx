@@ -9,41 +9,31 @@ title: Installation
 The fastest way to install Squadron:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mlund01/squadron/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mlund01/squadron/main/install-current.sh | bash
 ```
 
-This auto-detects your platform, downloads the latest release, verifies the checksum, and installs to `~/.local/bin`. To install a specific version:
+This detects your platform, selects the latest release in the current channel, verifies its checksum, and installs to `~/.local/share/squadron/bin`. Automatic discovery requires Python 3 or `jq`; an explicit version needs neither. To install a specific version:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mlund01/squadron/main/install.sh | bash -s v0.0.43
+curl -fsSL https://raw.githubusercontent.com/mlund01/squadron/main/install-current.sh | bash -s v1.0.0
 ```
 
 You can override the install directory with `INSTALL_DIR`:
 
 ```bash
-INSTALL_DIR=/usr/local/bin curl -fsSL https://raw.githubusercontent.com/mlund01/squadron/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mlund01/squadron/main/install-current.sh | INSTALL_DIR=/opt/squadron/bin bash
 ```
 
 ## Manual Download
 
-Download the latest release for your platform from [GitHub Releases](https://github.com/mlund01/squadron/releases), extract it, and move the binary to your PATH:
+Choose a current-channel release on [GitHub Releases](https://github.com/mlund01/squadron/releases), verify its `checksums.txt`, and extract the archive for your platform. The repository-wide `latest` link is reserved for existing installations. For example, substitute the desired release tag below:
 
 ```bash
-# macOS (Apple Silicon)
-curl -L https://github.com/mlund01/squadron/releases/latest/download/squadron_darwin_arm64.tar.gz | tar xz
-sudo mv squadron /usr/local/bin/
-
-# macOS (Intel)
-curl -L https://github.com/mlund01/squadron/releases/latest/download/squadron_darwin_amd64.tar.gz | tar xz
-sudo mv squadron /usr/local/bin/
-
-# Linux (amd64)
-curl -L https://github.com/mlund01/squadron/releases/latest/download/squadron_linux_amd64.tar.gz | tar xz
-sudo mv squadron /usr/local/bin/
-
-# Linux (arm64)
-curl -L https://github.com/mlund01/squadron/releases/latest/download/squadron_linux_arm64.tar.gz | tar xz
-sudo mv squadron /usr/local/bin/
+VERSION=v1.0.0
+curl -fL "https://github.com/mlund01/squadron/releases/download/${VERSION}/squadron_darwin_arm64.tar.gz" -o squadron.tar.gz
+# Verify the archive against checksums.txt from the same release before extracting.
+mkdir -p "$HOME/.local/share/squadron/bin"
+tar xzf squadron.tar.gz -C "$HOME/.local/share/squadron/bin"
 ```
 
 ### Windows
@@ -52,24 +42,27 @@ Download the zip from [GitHub Releases](https://github.com/mlund01/squadron/rele
 
 ```powershell
 # Download and extract
-Invoke-WebRequest -Uri https://github.com/mlund01/squadron/releases/latest/download/squadron_windows_amd64.zip -OutFile squadron.zip
+$version = 'v1.0.0'
+Invoke-WebRequest -Uri "https://github.com/mlund01/squadron/releases/download/$version/squadron_windows_amd64.zip" -OutFile squadron.zip
+# Verify the archive against checksums.txt from the same release before extracting.
 Expand-Archive squadron.zip -DestinationPath .
 Remove-Item squadron.zip
 
 # Move to a directory in your PATH
-Move-Item squadron.exe C:\Windows\System32\
+New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Squadron\bin"
+Move-Item squadron.exe "$env:LOCALAPPDATA\Squadron\bin\"
 ```
 
 ## Upgrade
 
 ```bash
-squadron upgrade
+~/.local/share/squadron/bin/squadron upgrade
 ```
 
 Or install a specific version:
 
 ```bash
-squadron upgrade --version v0.0.28
+~/.local/share/squadron/bin/squadron upgrade --version v1.0.0
 ```
 
 ## Docker
@@ -78,17 +71,17 @@ Squadron publishes Docker images to GitHub Container Registry on every release:
 
 ```bash
 # Alpine (default, small image)
-docker pull ghcr.io/mlund01/squadron:latest
+docker pull ghcr.io/mlund01/squadron:current
 
 # Debian (for plugins that need glibc)
-docker pull ghcr.io/mlund01/squadron:latest-debian
+docker pull ghcr.io/mlund01/squadron:current-debian
 ```
 
 Run with your config mounted:
 
 ```bash
 docker run -v ./my-project:/config -p 8080:8080 \
-  ghcr.io/mlund01/squadron engage
+  ghcr.io/mlund01/squadron:current engage
 ```
 
 See the [Docker guide](/getting-started/docker) for full setup details including Docker Compose.
@@ -101,13 +94,14 @@ Requires Go 1.25+.
 git clone https://github.com/mlund01/squadron.git
 cd squadron
 go build -o squadron ./cmd/cli
-sudo mv squadron /usr/local/bin/
+mkdir -p "$HOME/.local/share/squadron/bin"
+mv squadron "$HOME/.local/share/squadron/bin/"
 ```
 
 ## Verify
 
 ```bash
-squadron --help
+~/.local/share/squadron/bin/squadron --help
 ```
 
 ## Next Steps
@@ -116,7 +110,7 @@ Create a project directory and launch Squadron:
 
 ```bash
 mkdir my-squadron && cd my-squadron
-squadron engage
+~/.local/share/squadron/bin/squadron engage
 ```
 
 On a fresh directory with an interactive terminal, `engage` runs the quickstart wizard, sets up your provider and API key, generates a starter mission, and opens the local Squadron app in your browser. See [engage](/config/cli/engage) for the full walkthrough, or [Quick Start](/getting-started/quickstart) for a guided overview.

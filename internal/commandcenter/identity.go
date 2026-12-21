@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/mlund01/squadron-wire/workeridentity"
+	"github.com/mlund01/squadron-wire/v2/workeridentity"
 )
 
 func HTTPSBase(websocketURL string) (string, error) {

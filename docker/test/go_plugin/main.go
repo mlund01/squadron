@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 
-	squadron "github.com/mlund01/squadron-sdk"
+	squadron "github.com/mlund01/squadron-sdk/v2"
 )
 
 func main() {

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/mlund01/squadron-wire/protocol"
+	"github.com/mlund01/squadron-wire/v2/protocol"
 )
 
 // WSChatHandler implements streamers.ChatHandler by streaming every chunk

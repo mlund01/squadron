@@ -58,7 +58,8 @@ That's the whole workflow. Diff it in a PR. Review it like infrastructure code.
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mlund01/squadron/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/mlund01/squadron/main/install-current.sh | bash
+export PATH="$HOME/.local/share/squadron/bin:$PATH"
 ```
 
 Or grab a binary from [GitHub Releases](https://github.com/mlund01/squadron/releases). Full options in the [installation docs](https://docs.squadron.sh/getting-started/installation).

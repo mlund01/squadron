@@ -2,7 +2,7 @@ package plugin
 
 import (
 	"context"
-	sdk "github.com/mlund01/squadron-sdk"
+	sdk "github.com/mlund01/squadron-sdk/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"testing"

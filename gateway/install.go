@@ -3,7 +3,7 @@
 // GitHub release on first load (mirroring the native plugin install
 // path), and run as subprocesses for the squadron process's lifetime.
 //
-// At the protocol level we use github.com/mlund01/squadron-gateway-sdk:
+// At the protocol level we use github.com/mlund01/squadron-gateway-sdk/v2:
 // gateways implement its Gateway interface and the SDK's Serve helper,
 // squadron drives them through the SDK's HostPlugin / GRPCGatewayClient.
 package gateway

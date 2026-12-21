@@ -8,7 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/mlund01/squadron-wire/workeridentity"
+	"github.com/mlund01/squadron-wire/v2/workeridentity"
 	"net/url"
 	"os"
 	"path/filepath"

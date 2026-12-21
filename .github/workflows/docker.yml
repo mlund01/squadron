@@ -3,7 +3,7 @@ name: Docker
 on:
   push:
     tags:
-      - "v*"
+      - "v1.*"
 
 permissions:
   contents: read
@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   docker:
+    if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -52,4 +53,4 @@ jobs:
             VERSION=${{ steps.version.outputs.version }}
           tags: |
             ghcr.io/mlund01/squadron:${{ steps.version.outputs.version }}${{ matrix.suffix }}
-            ghcr.io/mlund01/squadron:latest${{ matrix.suffix }}
+            ghcr.io/mlund01/squadron:current${{ matrix.suffix }}

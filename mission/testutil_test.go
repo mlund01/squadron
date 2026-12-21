@@ -8,7 +8,7 @@ import (
 	"sync"
 
 	"github.com/hashicorp/hcl/v2"
-	"github.com/mlund01/squadron-wire/protocol"
+	"github.com/mlund01/squadron-wire/v2/protocol"
 	"github.com/zclconf/go-cty/cty"
 
 	"squadron/config"

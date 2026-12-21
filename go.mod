@@ -12,9 +12,6 @@ require (
 	github.com/hashicorp/hcl/v2 v2.24.0
 	github.com/jackc/pgx/v5 v5.8.0
 	github.com/mark3labs/mcp-go v0.46.0
-	github.com/mlund01/squadron-gateway-sdk v0.0.4
-	github.com/mlund01/squadron-sdk v0.0.32-0.20261221050438-dacde048980e
-	github.com/mlund01/squadron-wire v0.0.44-0.20261221050439-41087118dc3f
 	github.com/onsi/ginkgo/v2 v2.28.1
 	github.com/onsi/gomega v1.39.1
 	github.com/openai/openai-go v1.12.0
@@ -23,6 +20,7 @@ require (
 	github.com/srwiley/oksvg v0.0.0-20221011165216-be6e8873101c
 	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef
 	github.com/zclconf/go-cty v1.16.3
+	golang.org/x/mod v0.33.0
 	golang.org/x/term v0.40.0
 	google.golang.org/genai v1.54.0
 	google.golang.org/grpc v1.78.0
@@ -75,6 +73,9 @@ require (
 	github.com/mattn/go-runewidth v0.0.16 // indirect
 	github.com/microcosm-cc/bluemonday v1.0.27 // indirect
 	github.com/mitchellh/go-wordwrap v1.0.1 // indirect
+	github.com/mlund01/squadron-gateway-sdk/v2 v2.0.0-20261221180054-0c5ab3ec200b // indirect
+	github.com/mlund01/squadron-sdk/v2 v2.0.0-20261221180058-5ed3a25e4676 // indirect
+	github.com/mlund01/squadron-wire/v2 v2.0.0-20261221174631-ba0642d3d257 // indirect
 	github.com/muesli/reflow v0.3.0 // indirect
 	github.com/muesli/termenv v0.16.0 // indirect
 	github.com/ncruces/go-strftime v1.0.0 // indirect
@@ -102,7 +103,6 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0-rc.2 // indirect
 	golang.org/x/crypto v0.48.0 // indirect
 	golang.org/x/image v0.0.0-20211028202545-6944b10bf410 // indirect
-	golang.org/x/mod v0.33.0 // indirect
 	golang.org/x/net v0.50.0 // indirect
 	golang.org/x/sync v0.19.0 // indirect
 	golang.org/x/sys v0.42.0 // indirect

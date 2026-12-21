@@ -14,7 +14,7 @@ just declare the plugin in HCL and use its tools.
 ```hcl
 plugin "playwright" {
   source  = "github.com/mlund01/plugin_playwright"
-  version = "v0.0.2"
+  version = "v2.0.0"
 
   settings {
     headless     = false
@@ -145,7 +145,7 @@ import (
     "context"
     "strings"
 
-    squadron "github.com/mlund01/squadron-sdk"
+    squadron "github.com/mlund01/squadron-sdk/v2"
 )
 
 type EchoInput struct {
@@ -192,7 +192,7 @@ Use [squadron-sdk-py](https://github.com/mlund01/squadron-sdk-py):
 ```python
 from typing import Literal
 from pydantic import Field
-from squadron_sdk import Squadron
+from squadron_plugin_sdk import Squadron
 
 app = Squadron()
 
@@ -222,7 +222,7 @@ pydantic; `@app.configure` receives settings just like Go's
 [project]
 name = "myplug"
 version = "0.1.0"
-dependencies = ["squadron-sdk>=0.1.1"]
+dependencies = ["squadron-plugin-sdk>=1.0.0,<2"]
 
 [project.scripts]
 myplug = "myplug.main:main"

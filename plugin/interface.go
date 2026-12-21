@@ -9,7 +9,7 @@ import (
 
 	goplugin "github.com/hashicorp/go-plugin"
 
-	"github.com/mlund01/squadron-sdk"
+	"github.com/mlund01/squadron-sdk/v2"
 	"squadron/aitools"
 )
 

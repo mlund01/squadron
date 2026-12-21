@@ -3,7 +3,7 @@ package gateway
 import (
 	"context"
 
-	gwsdk "github.com/mlund01/squadron-gateway-sdk"
+	gwsdk "github.com/mlund01/squadron-gateway-sdk/v2"
 
 	"squadron/config"
 	"squadron/notification"

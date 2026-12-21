@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     tags:
-      - "v*"
+      - "v1.*"
 
 permissions:
   contents: write
@@ -33,12 +33,29 @@ jobs:
         with:
           go-version: "1.25"
 
+      - name: Preserve the existing latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          release=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest")
+          tag=$(jq -r .tag_name <<< "$release")
+          id=$(jq -r .id <<< "$release")
+          [[ "$tag" =~ ^v0\.0\.[0-9]+$ ]] || { echo "The latest release is not in the 0.0.x line" >&2; exit 1; }
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${id}" -f make_latest=true > /dev/null
+
       - uses: goreleaser/goreleaser-action@v7
         with:
           version: latest
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify existing latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)
+          [[ "$tag" =~ ^v0\.0\.[0-9]+$ ]] || { echo "The existing latest release changed unexpectedly" >&2; exit 1; }
 
   notify-discord:
     needs: release

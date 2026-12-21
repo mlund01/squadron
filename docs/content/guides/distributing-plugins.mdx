@@ -11,7 +11,7 @@ release asset on first use, verifies its `sha256` against
 ```hcl
 plugin "myplug" {
   source  = "github.com/<owner>/<repo>"
-  version = "v0.1.0"
+  version = "v2.0.0"
 }
 ```
 
@@ -50,7 +50,7 @@ GitHub Actions workflow:
 name: Release
 on:
   push:
-    tags: ["v*"]
+    tags: ["v2.*"]
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -67,12 +67,16 @@ jobs:
           shasum -a 256 *.whl > checksums.txt
       - uses: softprops/action-gh-release@v2
         with:
+          make_latest: false
           files: |
             dist/*.whl
             dist/checksums.txt
 ```
 
 Tag a release and the workflow publishes both files to the GitHub release.
+If the repository also publishes an older, incompatible plugin, keep its
+existing GitHub latest release pinned to that line. Publish the new plugin
+under its own tag and refer to that tag explicitly in your configuration.
 
 ## How Squadron picks the asset
 
@@ -89,7 +93,7 @@ to spawn the plugin on subsequent loads.
 After tagging a release, verify the install path before publishing it:
 
 ```bash
-squadron plugin tools myplug -v v0.1.0
+squadron plugin tools myplug -v v2.0.0
 ```
 
 Squadron will download, verify, install, and list the plugin's tools.

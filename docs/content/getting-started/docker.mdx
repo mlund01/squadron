@@ -8,15 +8,15 @@ Squadron publishes Docker images to GitHub Container Registry on every release. 
 
 | Image | Tag | Use case |
 |-------|-----|----------|
-| Alpine | `ghcr.io/mlund01/squadron:latest` | Default — small, static binary |
-| Debian | `ghcr.io/mlund01/squadron:latest-debian` | Plugins that need glibc/CGO |
+| Alpine | `ghcr.io/mlund01/squadron:current` | Default — small, static binary |
+| Debian | `ghcr.io/mlund01/squadron:current-debian` | Plugins that need glibc/CGO |
 
 Both images support `linux/amd64` and `linux/arm64`.
 
 ## Quick Start
 
 ```bash
-docker run --rm ghcr.io/mlund01/squadron version
+docker run --rm ghcr.io/mlund01/squadron:current version
 ```
 
 ## Mounts
@@ -34,7 +34,7 @@ Local runtime state (plugins, mission records, and the worker connection profile
 ```bash
 docker run -it \
   -v ./my-project:/config \
-  ghcr.io/mlund01/squadron engage
+  ghcr.io/mlund01/squadron:current engage
 ```
 
 - `-it` is required for first-time interactive setup. Squadron asks for the workspace worker URL and shows a pairing code to enter in the product.
@@ -52,7 +52,7 @@ After the first connection, non-interactive starts reuse `/config/.squadron/comm
 ```bash
 docker run \
   -v ./my-project:/config \
-  ghcr.io/mlund01/squadron engage
+  ghcr.io/mlund01/squadron:current engage
 ```
 
 Do not bake that file into an image or commit it. It contains the worker's private signing key.
@@ -62,7 +62,7 @@ Do not bake that file into an image or commit it. It contains the worker's priva
 ```bash
 docker run \
   -v ./my-project:/config \
-  ghcr.io/mlund01/squadron mission --init my_mission
+  ghcr.io/mlund01/squadron:current mission --init my_mission
 ```
 
 ## Docker Compose
@@ -70,7 +70,7 @@ docker run \
 ```yaml
 services:
   squadron:
-    image: ghcr.io/mlund01/squadron:latest
+    image: ghcr.io/mlund01/squadron:current
     volumes:
       - ./my-project:/config
     command: ["engage"]
@@ -86,11 +86,11 @@ Open the connected workspace's **Settings** page in Command Center and add varia
 
 ## Pinning a Version
 
-Use a version tag instead of `latest`:
+Use a version tag instead of `current`:
 
 ```bash
-docker pull ghcr.io/mlund01/squadron:v0.0.45
-docker pull ghcr.io/mlund01/squadron:v0.0.45-debian
+docker pull ghcr.io/mlund01/squadron:v1.0.0
+docker pull ghcr.io/mlund01/squadron:v1.0.0-debian
 ```
 
 ## Alpine vs Debian

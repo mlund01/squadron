@@ -10,7 +10,7 @@ import (
 
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-plugin"
-	gwsdk "github.com/mlund01/squadron-gateway-sdk"
+	gwsdk "github.com/mlund01/squadron-gateway-sdk/v2"
 
 	"squadron/aitools"
 	"squadron/humaninput"

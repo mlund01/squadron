@@ -13,13 +13,17 @@ import (
 	"runtime"
 	"strings"
 
+	"golang.org/x/mod/semver"
+
 	"squadron/internal/release"
 )
 
 // githubRelease is the subset of GitHub API release response we need.
 type githubRelease struct {
-	TagName string        `json:"tag_name"`
-	Assets  []githubAsset `json:"assets"`
+	TagName    string        `json:"tag_name"`
+	Assets     []githubAsset `json:"assets"`
+	Draft      bool          `json:"draft"`
+	Prerelease bool          `json:"prerelease"`
 }
 
 type githubAsset struct {
@@ -32,7 +36,50 @@ func releasesURL(owner, repo string) string {
 }
 
 func fetchLatestRelease(owner, repo string) (githubRelease, error) {
-	return fetchReleaseFromURL(releasesURL(owner, repo) + "/latest")
+	return fetchLatestCurrentRelease(releasesURL(owner, repo))
+}
+
+// The repository-wide latest endpoint is reserved for existing 0.0.x clients.
+// Current product releases are selected explicitly from their own major line.
+func currentReleaseTag(tag string) bool {
+	return semver.IsValid(tag) && semver.Major(tag) == "v1" && semver.Prerelease(tag) == "" && semver.Build(tag) == "" && semver.Canonical(tag) == tag
+}
+
+func fetchLatestCurrentRelease(baseURL string) (githubRelease, error) {
+	var latest githubRelease
+	for page := 1; ; page++ {
+		req, err := http.NewRequest(http.MethodGet, fmt.Sprintf("%s?per_page=100&page=%d", baseURL, page), nil)
+		if err != nil {
+			return githubRelease{}, err
+		}
+		req.Header.Set("Accept", "application/vnd.github.v3+json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return githubRelease{}, fmt.Errorf("failed to reach GitHub API: %w", err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return githubRelease{}, fmt.Errorf("GitHub API returned %d", resp.StatusCode)
+		}
+		var releases []githubRelease
+		err = json.NewDecoder(resp.Body).Decode(&releases)
+		resp.Body.Close()
+		if err != nil {
+			return githubRelease{}, fmt.Errorf("failed to parse release info: %w", err)
+		}
+		for _, candidate := range releases {
+			if !candidate.Draft && !candidate.Prerelease && currentReleaseTag(candidate.TagName) && (latest.TagName == "" || semver.Compare(candidate.TagName, latest.TagName) > 0) {
+				latest = candidate
+			}
+		}
+		if len(releases) < 100 {
+			break
+		}
+	}
+	if latest.TagName == "" {
+		return githubRelease{}, fmt.Errorf("no stable Squadron release found in the current release channel")
+	}
+	return latest, nil
 }
 
 func fetchRelease(owner, repo, tag string) (githubRelease, error) {

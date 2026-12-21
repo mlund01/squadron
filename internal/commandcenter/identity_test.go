@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mlund01/squadron-wire/workeridentity"
+	"github.com/mlund01/squadron-wire/v2/workeridentity"
 )
 
 func localTLSTestServer(t *testing.T, handler http.Handler) (*httptest.Server, string) {

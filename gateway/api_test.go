@@ -9,7 +9,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	gwsdk "github.com/mlund01/squadron-gateway-sdk"
+	gwsdk "github.com/mlund01/squadron-gateway-sdk/v2"
 
 	"squadron/humaninput"
 	"squadron/store"

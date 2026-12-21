@@ -2,7 +2,7 @@ package wsbridge
 
 import (
 	"errors"
-	"github.com/mlund01/squadron-wire/protocol"
+	"github.com/mlund01/squadron-wire/v2/protocol"
 	"os"
 	"path/filepath"
 	"squadron/config"

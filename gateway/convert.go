@@ -3,7 +3,7 @@ package gateway
 import (
 	"fmt"
 
-	gwsdk "github.com/mlund01/squadron-gateway-sdk"
+	gwsdk "github.com/mlund01/squadron-gateway-sdk/v2"
 
 	"squadron/store"
 )

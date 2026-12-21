@@ -8,7 +8,7 @@ import (
 	squadronmcp "squadron/mcp"
 	"squadron/plugin"
 
-	"github.com/mlund01/squadron-wire/protocol"
+	"github.com/mlund01/squadron-wire/v2/protocol"
 )
 
 // ConfigToInstanceConfig converts squadron's HCL-based config into a JSON-safe protocol.InstanceConfig.

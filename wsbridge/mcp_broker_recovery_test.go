@@ -3,7 +3,7 @@ package wsbridge
 import (
 	"encoding/base64"
 	"encoding/json"
-	"github.com/mlund01/squadron-wire/workeridentity"
+	"github.com/mlund01/squadron-wire/v2/workeridentity"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"

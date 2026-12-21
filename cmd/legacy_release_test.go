@@ -52,7 +52,10 @@ func TestInstallerRejectsIncompatibleReleasesBeforeDownload(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()
 			logPath := filepath.Join(dir, "requests")
-			fakeCurl := "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$FAKE_CURL_LOG\"\nprintf '{\\\"tag_name\\\":\\\"v1.0.0\\\"}\\n'\n"
+			fakeCurl := `#!/bin/sh
+printf '%s\n' "$*" >> "$FAKE_CURL_LOG"
+printf '%s\n' '{"tag_name":"v1.0.0"}'
+`
 			if err := os.WriteFile(filepath.Join(dir, "curl"), []byte(fakeCurl), 0755); err != nil {
 				t.Fatal(err)
 			}

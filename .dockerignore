@@ -1,0 +1,10 @@
+.git
+.claude
+.codex
+.agents
+.squadron
+.env
+.env.*
+**/node_modules
+**/.next
+/squadron

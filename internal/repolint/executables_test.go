@@ -14,6 +14,7 @@ import (
 // deciding the file should be runnable on checkout.
 var allowedExecutables = map[string]bool{
 	"docker-entrypoint.sh": true,
+	"install-current.sh":   true,
 	"install.sh":           true,
 }
 

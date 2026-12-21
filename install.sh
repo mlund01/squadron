@@ -93,6 +93,10 @@ if [ -z "$VERSION" ]; then
   error "Failed to determine latest version"
   exit 1
 fi
+if [[ ! "$VERSION" =~ ^v0\.0\.(0|[1-9][0-9]*)$ ]]; then
+  error "Release ${VERSION} is outside the supported 0.0.x release line. Specify a compatible version explicitly."
+  exit 1
+fi
 
 echo -e "${BOLD}Squadron Installer${NC}"
 echo ""

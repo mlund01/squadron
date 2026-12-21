@@ -10,16 +10,20 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
+	"golang.org/x/mod/semver"
 	"squadron/internal/release"
 )
 
 // githubRelease is the subset of GitHub API release response we need.
 type githubRelease struct {
-	TagName string        `json:"tag_name"`
-	Assets  []githubAsset `json:"assets"`
+	TagName    string        `json:"tag_name"`
+	Assets     []githubAsset `json:"assets"`
+	Draft      bool          `json:"draft"`
+	Prerelease bool          `json:"prerelease"`
 }
 
 type githubAsset struct {
@@ -31,8 +35,57 @@ func releasesURL(owner, repo string) string {
 	return "https://api.github.com/repos/" + owner + "/" + repo + "/releases"
 }
 
+var compatibleReleaseTag = regexp.MustCompile(`^v0\.0\.(0|[1-9][0-9]*)$`)
+
+func requireCompatibleRelease(tag string) error {
+	if !compatibleReleaseTag.MatchString(tag) {
+		return fmt.Errorf("release %q is outside the supported 0.0.x release line", tag)
+	}
+	return nil
+}
+
+// fetchLatestRelease selects the newest stable 0.0.x release, even if the
+// repository's global latest release belongs to another product line.
 func fetchLatestRelease(owner, repo string) (githubRelease, error) {
-	return fetchReleaseFromURL(releasesURL(owner, repo) + "/latest")
+	return fetchLatestCompatibleRelease(releasesURL(owner, repo))
+}
+
+func fetchLatestCompatibleRelease(baseURL string) (githubRelease, error) {
+	var latest githubRelease
+	for page := 1; ; page++ {
+		url := fmt.Sprintf("%s?per_page=100&page=%d", baseURL, page)
+		req, err := http.NewRequest(http.MethodGet, url, nil)
+		if err != nil {
+			return githubRelease{}, err
+		}
+		req.Header.Set("Accept", "application/vnd.github.v3+json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return githubRelease{}, fmt.Errorf("failed to reach GitHub API: %w", err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			resp.Body.Close()
+			return githubRelease{}, fmt.Errorf("GitHub API returned %d", resp.StatusCode)
+		}
+		var releases []githubRelease
+		err = json.NewDecoder(resp.Body).Decode(&releases)
+		resp.Body.Close()
+		if err != nil {
+			return githubRelease{}, fmt.Errorf("failed to parse release info: %w", err)
+		}
+		for _, rel := range releases {
+			if !rel.Draft && !rel.Prerelease && compatibleReleaseTag.MatchString(rel.TagName) && (latest.TagName == "" || semver.Compare(rel.TagName, latest.TagName) > 0) {
+				latest = rel
+			}
+		}
+		if len(releases) < 100 {
+			break
+		}
+	}
+	if latest.TagName == "" {
+		return githubRelease{}, fmt.Errorf("no stable 0.0.x release found")
+	}
+	return latest, nil
 }
 
 func fetchRelease(owner, repo, tag string) (githubRelease, error) {

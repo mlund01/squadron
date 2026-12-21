@@ -888,6 +888,9 @@ func ensureCommandCenter() (string, error) {
 	currentFile := filepath.Join(baseDir, "current")
 	if data, err := os.ReadFile(currentFile); err == nil {
 		version := strings.TrimSpace(string(data))
+		if err := requireCompatibleRelease(version); err != nil {
+			return "", fmt.Errorf("installed command center: %w", err)
+		}
 		binPath := filepath.Join(baseDir, version, ccBinaryName())
 		if _, err := os.Stat(binPath); err == nil {
 			return binPath, nil

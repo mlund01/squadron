@@ -39,12 +39,21 @@ func runUpgrade(cmd *cobra.Command, args []string) error {
 		if !strings.HasPrefix(tag, "v") {
 			tag = "v" + tag
 		}
+		if err := requireCompatibleRelease(tag); err != nil {
+			return err
+		}
 		release, err = fetchRelease(squadronGitHubOwner, squadronGitHubRepo, tag)
 	} else {
 		release, err = fetchLatestRelease(squadronGitHubOwner, squadronGitHubRepo)
 	}
 	if err != nil {
 		return err
+	}
+	if err := requireCompatibleRelease(release.TagName); err != nil {
+		return err
+	}
+	if release.Draft || release.Prerelease {
+		return fmt.Errorf("release %q is not a stable release", release.TagName)
 	}
 
 	targetVersion := strings.TrimPrefix(release.TagName, "v")
@@ -196,4 +205,3 @@ func replaceBinary(target, newBinary string) error {
 	os.Remove(oldPath)
 	return nil
 }
-

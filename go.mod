@@ -13,8 +13,8 @@ require (
 	github.com/jackc/pgx/v5 v5.8.0
 	github.com/mark3labs/mcp-go v0.46.0
 	github.com/mlund01/squadron-gateway-sdk v0.0.4
-	github.com/mlund01/squadron-sdk v0.0.32-0.20260924033410-dcadd2e0f84f
-	github.com/mlund01/squadron-wire v0.0.44-0.20261219015512-32618e306358
+	github.com/mlund01/squadron-sdk v0.0.32-0.20261221050438-dacde048980e
+	github.com/mlund01/squadron-wire v0.0.44-0.20261221050439-41087118dc3f
 	github.com/onsi/ginkgo/v2 v2.28.1
 	github.com/onsi/gomega v1.39.1
 	github.com/openai/openai-go v1.12.0

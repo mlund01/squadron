@@ -9,20 +9,22 @@ import (
 	"strings"
 	"time"
 
+	"squadron/config/runtimevars"
+
 	"github.com/google/uuid"
 )
 
 type Session struct {
-	provider      Provider
-	model         string
-	systemPrompts []string
-	messages      []Message
-	debugFile     *os.File
-	stopSequences []string
-	tools         []ToolDefinition // Tool definitions for native tool calling
-	promptCaching        bool
-	conversationCaching  bool   // Whether to cache conversation history (disabled when pruning is active)
-	reasoning            string // Native reasoning level: "", "low", "medium", "high"
+	provider            Provider
+	model               string
+	systemPrompts       []string
+	messages            []Message
+	debugFile           *os.File
+	stopSequences       []string
+	tools               []ToolDefinition // Tool definitions for native tool calling
+	promptCaching       bool
+	conversationCaching bool   // Whether to cache conversation history (disabled when pruning is active)
+	reasoning           string // Native reasoning level: "", "low", "medium", "high"
 }
 
 func NewSession(provider Provider, model string, systemPrompts ...string) *Session {
@@ -79,7 +81,11 @@ var retryBackoffs = []time.Duration{2, 4, 8, 16, 32, 64}
 // transient errors (429, 5xx). Retries up to 6 times with 2, 4, 8, 16, 32, 64 second delays.
 func (s *Session) chatStreamWithRetry(ctx context.Context, req *ChatRequest) (<-chan StreamChunk, error) {
 	for attempt := 0; ; attempt++ {
+		if err := validateProtectedRequest(req); err != nil {
+			return nil, err
+		}
 		stream, err := s.provider.ChatStream(ctx, req)
+		err = protectProviderError(err)
 		if err == nil {
 			return stream, nil
 		}
@@ -111,7 +117,11 @@ func (s *Session) chatStreamWithRetry(ctx context.Context, req *ChatRequest) (<-
 // stream delivers chunks.
 func (s *Session) streamWithRetry(ctx context.Context, req *ChatRequest, onChunk func(StreamChunk)) (streamResult, error) {
 	for attempt := 0; ; attempt++ {
+		if err := validateProtectedRequest(req); err != nil {
+			return streamResult{}, err
+		}
 		stream, err := s.provider.ChatStream(ctx, req)
+		err = protectProviderError(err)
 		if err != nil {
 			if !isRetryableError(err) || attempt >= len(retryBackoffs) {
 				return streamResult{}, err
@@ -134,6 +144,7 @@ func (s *Session) streamWithRetry(ctx context.Context, req *ChatRequest, onChunk
 		}
 
 		sr, streamErr := readStream(ctx, stream, cb)
+		streamErr = protectProviderError(streamErr)
 		if streamErr == nil {
 			return sr, nil
 		}
@@ -181,7 +192,7 @@ func (s *Session) logMessage(label string, content string) {
 	}
 	timestamp := time.Now().Format(time.RFC3339)
 	s.debugFile.WriteString(fmt.Sprintf("[%s] === %s ===\n", timestamp, label))
-	s.debugFile.WriteString(content)
+	s.debugFile.WriteString(runtimevars.Redact(content))
 	s.debugFile.WriteString("\n\n")
 }
 
@@ -190,7 +201,6 @@ func (s *Session) AddSystemPrompt(prompt string) {
 	// Log the new system prompt if debug is enabled
 	s.logMessage(fmt.Sprintf("System Prompt %d", len(s.systemPrompts)), prompt)
 }
-
 
 func (s *Session) SetStopSequences(sequences []string) {
 	s.stopSequences = sequences
@@ -424,11 +434,17 @@ func (s *Session) Send(ctx context.Context, userMessage string) (*ChatResponse, 
 		Reasoning:           s.reasoning,
 	}
 
-	resp, err := s.provider.Chat(ctx, req)
-	if err != nil {
+	if err := validateProtectedRequest(req); err != nil {
 		return nil, err
 	}
+	resp, err := s.provider.Chat(ctx, req)
+	if err != nil {
+		return nil, protectProviderError(err)
+	}
 
+	if err := validateProtectedResponse(resp); err != nil {
+		return nil, err
+	}
 	resp.Content = s.stripStopSequences(resp.Content)
 
 	s.logMessage("LLM Response", resp.Content)
@@ -523,6 +539,9 @@ func (s *Session) SendStream(ctx context.Context, userMessage string, onChunk fu
 		resp.Usage = *sr.LastChunk.Usage
 	}
 
+	if err := validateProtectedResponse(resp); err != nil {
+		return nil, err
+	}
 	// Append user message and assistant response to history
 	s.messages = append(s.messages, Message{Role: RoleUser, Content: userMessage})
 	s.messages = append(s.messages, s.buildAssistantMessage(content, sr.ContentBlocks))
@@ -569,6 +588,9 @@ func (s *Session) ContinueStream(ctx context.Context, onChunk func(StreamChunk))
 		resp.Usage = *sr.LastChunk.Usage
 	}
 
+	if err := validateProtectedResponse(resp); err != nil {
+		return nil, err
+	}
 	// Append ONLY the assistant response (no user message — it's already in history)
 	s.messages = append(s.messages, s.buildAssistantMessage(content, sr.ContentBlocks))
 
@@ -875,6 +897,9 @@ func (s *Session) SendMessageStream(ctx context.Context, userMsg Message, onChun
 		resp.Usage = *sr.LastChunk.Usage
 	}
 
+	if err := validateProtectedResponse(resp); err != nil {
+		return nil, err
+	}
 	// Append user message and assistant response to history
 	s.messages = append(s.messages, userMsg)
 	s.messages = append(s.messages, s.buildAssistantMessage(content, sr.ContentBlocks))

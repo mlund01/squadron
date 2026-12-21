@@ -38,11 +38,27 @@ mcp "internal" {
 }
 ```
 
+Sensitive values cannot be used in mission objectives, agent instructions, URLs, or other general configuration expressions. They can be referenced in MCP headers and environment settings, MCP OAuth client secrets, gateway settings, and plugin settings explicitly declared as credentials by the plugin. The runner resolves these values only when configuring the corresponding connection or process.
+
+An already-running MCP connection or plugin process can retain the credential it was configured with. Restart the runner after rotating a workspace secret used by one of these connections so new calls use the updated value. This is separate from Command Center's identity-scoped connector authorization and token refresh.
+
+A connector that receives a credential is trusted with it. Squadron cannot prevent arbitrary connector code or an external service from deliberately returning or transforming a credential; use connectors you trust and give them only the access they need.
+
+Unrestricted shell commands and untrusted plugins or MCP servers running as the worker's operating system user can access resources available to that user. Isolate those processes or trust them; secret redaction is not a sandbox.
+
+As defense in depth, Squadron checks model requests and durable run state for
+known secret values. If a match is found, the request or state update is
+rejected rather than sending the value or changing the data needed for
+recovery. Exact matching can also match unrelated text, especially for short
+or common values; use long, unique credentials. After a credential is rotated,
+its previous value remains protected in the runner process to cover work that
+was already in flight.
+
 ## Resolution order
 
 1. The workspace value stored in Command Center.
 2. The `default` from a matching `variable` block.
-3. An empty string when a declared variable has neither a stored value nor a default.
+3. An empty string when a non-secret declared variable has neither a stored value nor a default. Sensitive values used by connectors must be present in the workspace.
 4. An HCL evaluation error when an undeclared and unset variable is referenced.
 
 ## Security boundary

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 
@@ -42,7 +43,8 @@ type Deps struct {
 // Server wraps the MCP server and its Streamable HTTP transport.
 type Server struct {
 	streamable *server.StreamableHTTPServer
-	httpSrv    *http.Server // only set when using the auth wrapper
+	httpSrv    *http.Server
+	listener   net.Listener
 }
 
 // NewServer creates a configured MCP server with all squadron tools registered.
@@ -66,54 +68,37 @@ func NewServer(deps Deps) *server.MCPServer {
 // or as a `?token=` query parameter. Returns a Server handle (for shutdown)
 // and any startup error.
 func StartStreamableHTTP(srv *server.MCPServer, port int, secret string) (*Server, error) {
+	if secret == "" {
+		return startStreamableHTTP(srv, port, nil)
+	}
+	return startStreamableHTTP(srv, port, func() (string, error) { return secret, nil })
+}
+
+// StartStreamableHTTPWithSecret resolves the current secret on every request.
+// An unavailable or empty secret always denies the request.
+func StartStreamableHTTPWithSecret(srv *server.MCPServer, port int, resolve func() (string, error)) (*Server, error) {
+	if resolve == nil {
+		return nil, fmt.Errorf("mcp host secret resolver is required")
+	}
+	return startStreamableHTTP(srv, port, resolve)
+}
+
+func startStreamableHTTP(srv *server.MCPServer, port int, resolve func() (string, error)) (*Server, error) {
 	addr := fmt.Sprintf(":%d", port)
-
 	streamable := server.NewStreamableHTTPServer(srv)
-
-	if secret != "" {
-		// Auth path: wrap the streamable handler ourselves so we own the
-		// http.Server and can shut it down cleanly.
-		mux := http.NewServeMux()
-		mux.Handle("/mcp", authMiddleware(secret, streamable))
-		httpSrv := &http.Server{
-			Addr:    addr,
-			Handler: mux,
-		}
-
-		errCh := make(chan error, 1)
-		go func() {
-			errCh <- httpSrv.ListenAndServe()
-		}()
-
-		select {
-		case err := <-errCh:
-			return nil, fmt.Errorf("mcp host failed to start on %s: %w", addr, err)
-		default:
-			return &Server{streamable: streamable, httpSrv: httpSrv}, nil
-		}
-	}
-
-	// No auth — still use our own http.Server so we control the listener
-	// lifecycle and can shut it down cleanly before the streamable tries
-	// to send session-cleanup requests to itself.
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", streamable)
-	httpSrv := &http.Server{
-		Addr:    addr,
-		Handler: mux,
+	var handler http.Handler = streamable
+	if resolve != nil {
+		handler = dynamicAuthMiddleware(resolve, handler)
 	}
-
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- httpSrv.ListenAndServe()
-	}()
-
-	select {
-	case err := <-errCh:
+	mux.Handle("/mcp", handler)
+	httpSrv := &http.Server{Addr: addr, Handler: mux}
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
 		return nil, fmt.Errorf("mcp host failed to start on %s: %w", addr, err)
-	default:
-		return &Server{streamable: streamable, httpSrv: httpSrv}, nil
 	}
+	go func() { _ = httpSrv.Serve(listener) }()
+	return &Server{streamable: streamable, httpSrv: httpSrv, listener: listener}, nil
 }
 
 // Shutdown gracefully shuts down the MCP host.
@@ -130,26 +115,27 @@ func (s *Server) Shutdown() error {
 
 // authMiddleware wraps an HTTP handler with Bearer token / query param authentication.
 func authMiddleware(secret string, next http.Handler) http.Handler {
-	secretBytes := []byte(secret)
+	return dynamicAuthMiddleware(func() (string, error) { return secret, nil }, next)
+}
+
+func dynamicAuthMiddleware(resolve func() (string, error), next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		token := ""
-
-		// Check Authorization header first
-		auth := r.Header.Get("Authorization")
-		if strings.HasPrefix(auth, "Bearer ") {
-			token = strings.TrimPrefix(auth, "Bearer ")
-		}
-
-		// Fall back to query param
-		if token == "" {
-			token = r.URL.Query().Get("token")
-		}
-
-		if token == "" || subtle.ConstantTimeCompare([]byte(token), secretBytes) != 1 {
+		secret, err := resolve()
+		if err != nil || secret == "" {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
-
+		token := ""
+		if auth := r.Header.Get("Authorization"); strings.HasPrefix(auth, "Bearer ") {
+			token = strings.TrimPrefix(auth, "Bearer ")
+		}
+		if token == "" {
+			token = r.URL.Query().Get("token")
+		}
+		if token == "" || subtle.ConstantTimeCompare([]byte(token), []byte(secret)) != 1 {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }

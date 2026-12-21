@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"squadron/config/runtimevars"
 )
 
 // DebugLogger captures mission execution events and LLM messages for debugging
@@ -98,6 +100,10 @@ func (d *DebugLogger) LogEvent(eventType string, data map[string]any) {
 		return
 	}
 
+	jsonBytes, err = runtimevars.RedactJSON(jsonBytes)
+	if err != nil {
+		return
+	}
 	d.eventsFile.WriteString(string(jsonBytes) + "\n")
 }
 
@@ -150,7 +156,7 @@ func (d *DebugLogger) WriteSystemPrompt(entityType, entityName string, prompts [
 	for i, prompt := range prompts {
 		f.WriteString(fmt.Sprintf("## System Prompt %d\n\n", i+1))
 		f.WriteString("```\n")
-		f.WriteString(prompt)
+		f.WriteString(runtimevars.Redact(prompt))
 		f.WriteString("\n```\n\n")
 	}
 
@@ -185,6 +191,8 @@ func (d *DebugLogger) WriteMessage(entityType, entityName string, role string, c
 		f.WriteString(fmt.Sprintf("## [%s] %s\n\n", timestamp, role))
 	}
 
+	content = runtimevars.Redact(content)
+
 	// Wrap in code block if it looks like structured content
 	if strings.HasPrefix(content, "{") || strings.HasPrefix(content, "<") {
 		f.WriteString("```\n")
@@ -215,27 +223,27 @@ func (d *DebugLogger) getOrCreateFile(path string) (*os.File, error) {
 
 // Event type constants
 const (
-	EventMissionStarted     = "mission_started"
-	EventMissionCompleted   = "mission_completed"
-	EventTaskStarted         = "task_started"
-	EventTaskCompleted       = "task_completed"
-	EventTaskFailed          = "task_failed"
-	EventIterationStarted    = "iteration_started"
-	EventIterationCompleted  = "iteration_completed"
-	EventIterationFailed     = "iteration_failed"
-	EventIterationRetrying   = "iteration_retrying"
-	EventAgentStarted        = "agent_started"
-	EventAgentCompleted      = "agent_completed"
-	EventToolCall            = "tool_call"
-	EventToolResult          = "tool_result"
+	EventMissionStarted              = "mission_started"
+	EventMissionCompleted            = "mission_completed"
+	EventTaskStarted                 = "task_started"
+	EventTaskCompleted               = "task_completed"
+	EventTaskFailed                  = "task_failed"
+	EventIterationStarted            = "iteration_started"
+	EventIterationCompleted          = "iteration_completed"
+	EventIterationFailed             = "iteration_failed"
+	EventIterationRetrying           = "iteration_retrying"
+	EventAgentStarted                = "agent_started"
+	EventAgentCompleted              = "agent_completed"
+	EventToolCall                    = "tool_call"
+	EventToolResult                  = "tool_result"
 	EventCommanderReasoningStarted   = "commander_reasoning_started"
 	EventCommanderReasoningCompleted = "commander_reasoning_completed"
-	EventCommanderAnswer    = "commander_answer"
-	EventCommanderLLMStart  = "commander_llm_start"
-	EventCommanderLLMEnd    = "commander_llm_end"
-	EventAgentLLMStart       = "agent_llm_start"
-	EventAgentLLMEnd         = "agent_llm_end"
-	EventAgentToolCall       = "agent_tool_call"
-	EventAgentToolResult     = "agent_tool_result"
-	EventRouteChosen         = "route_chosen"
+	EventCommanderAnswer             = "commander_answer"
+	EventCommanderLLMStart           = "commander_llm_start"
+	EventCommanderLLMEnd             = "commander_llm_end"
+	EventAgentLLMStart               = "agent_llm_start"
+	EventAgentLLMEnd                 = "agent_llm_end"
+	EventAgentToolCall               = "agent_tool_call"
+	EventAgentToolResult             = "agent_tool_result"
+	EventRouteChosen                 = "route_chosen"
 )

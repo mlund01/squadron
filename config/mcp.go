@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"squadron/config/runtimevars"
 	"strings"
 )
 
@@ -12,9 +13,26 @@ import (
 //
 // If no mcp_host block is present in config, the MCP host is not started.
 type MCPHostConfig struct {
-	Enabled bool   `hcl:"enabled,optional"`
-	Port    int    `hcl:"port,optional"`
-	Secret  string `hcl:"secret,optional"`
+	credentialRefs      *runtimevars.References
+	requiresRuntimeVars bool
+	secretConfigured    bool
+	Enabled             bool   `hcl:"enabled,optional"`
+	Port                int    `hcl:"port,optional"`
+	Secret              string `hcl:"secret,optional"`
+}
+
+// RequiresRuntimeVars reports whether host authentication depends on sync.
+func (c *MCPHostConfig) RequiresRuntimeVars() bool { return c.requiresRuntimeVars }
+
+// RequiresAuthentication reports whether the config explicitly sets a secret.
+func (c *MCPHostConfig) RequiresAuthentication() bool { return c.secretConfigured }
+
+// ResolveSecret returns the host authentication secret at server startup.
+func (c *MCPHostConfig) ResolveSecret() (string, error) {
+	if c.credentialRefs == nil {
+		return c.Secret, nil
+	}
+	return c.credentialRefs.Resolve(c.Secret)
 }
 
 // Defaults fills in default values for unset fields.
@@ -35,7 +53,8 @@ func (c *MCPHostConfig) Validate() error {
 // MCPServer represents one consumer-side `mcp "name" { ... }` block.
 // Exactly one of Command, URL, or Source must be set.
 type MCPServer struct {
-	Name string
+	Name           string
+	credentialRefs *runtimevars.References
 
 	// Bare-command mode (no auto-install).
 	Command string
@@ -56,6 +75,14 @@ type MCPServer struct {
 	// Common fields.
 	Args []string
 	Env  map[string]string
+}
+
+// ResolveCredential resolves references only for trusted connector configuration.
+func (m *MCPServer) ResolveCredential(value string) (string, error) {
+	if m.credentialRefs == nil {
+		return value, nil
+	}
+	return m.credentialRefs.Resolve(value)
 }
 
 // Location returns the human-readable "what does this server point at"

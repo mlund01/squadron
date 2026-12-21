@@ -33,7 +33,9 @@ When `secret` is set, clients must authenticate via one of:
 - **Authorization header**: `Authorization: Bearer <secret>`
 - **Query parameter**: `?token=<secret>`
 
-Requests without a valid token receive a `401 Unauthorized` response. If `secret` is omitted, the server is open (suitable for local-only use).
+Requests without a valid token receive a `401 Unauthorized` response. If `secret` is omitted, the server is open on the runner's network interfaces; restrict network access accordingly.
+
+When a host setting references a workspace variable, the host waits for the first variable sync. A variable used as the host secret must have a stored workspace value; its HCL default is not used for authentication. A configured secret must resolve to a nonempty value. When that value changes or is removed, authentication uses the current value on the next request.
 
 ## Available tools
 
@@ -75,8 +77,8 @@ The host exposes Squadron itself as a collection of tools:
 |------|-------------|
 | `verify_config` | Validate config files on disk without applying changes |
 | `reload_config` | Re-read and apply config changes from disk |
-| `list_vars` | List all configuration variables (secrets masked) |
-| `get_var` | Get a single configuration variable (secrets masked) |
+| `list_vars` | List variable metadata and whether each value is set |
+| `get_var` | Get metadata and set-state for a variable |
 
 The host speaks the [Streamable HTTP transport](https://modelcontextprotocol.io/specification/2025-03-26/basic/transports#streamable-http) — the current MCP spec. Both GET (for server→client streaming) and POST (for client→server requests) are served at the same endpoint: `/mcp`.
 

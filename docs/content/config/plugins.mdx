@@ -156,6 +156,9 @@ type EchoInput struct {
 func main() {
     app := squadron.New()
 
+    // Declare only settings that may receive sensitive workspace values.
+    app.SetCredentialSettings("api_key")
+
     app.Configure(func(settings map[string]string) error {
         return nil
     })

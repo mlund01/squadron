@@ -239,6 +239,9 @@ func (e *BoundedExecutor) Clarify(ctx context.Context, dispatch Dispatch, transc
 	return clarifier.Clarify(ctx, cloneDispatch(dispatch), cloneTaskSessionMessages(transcript), question)
 }
 
+// toolOutputSanitizer is defense in depth for text returned to a task model.
+type toolOutputSanitizer interface{ SanitizeToolOutput(string) string }
+
 type authorizedTool struct {
 	tool          aitools.Tool
 	broker        CredentialBroker
@@ -265,7 +268,11 @@ func (t *authorizedTool) Call(ctx context.Context, input string) string {
 	if err != nil {
 		return fmt.Sprintf("Error: tool authorization failed: %v", err)
 	}
-	return t.tool.Call(ctx, authorizedInput)
+	result := t.tool.Call(ctx, authorizedInput)
+	if sanitizer, ok := t.broker.(toolOutputSanitizer); ok {
+		result = sanitizer.SanitizeToolOutput(result)
+	}
+	return result
 }
 
 func (t *authorizedTool) CallDeferred(ctx context.Context, input string) (aitools.DeferredToolResult, bool) {
@@ -283,5 +290,9 @@ func (t *authorizedTool) CallDeferred(ctx context.Context, input string) (aitool
 	if err != nil {
 		return aitools.DeferredToolResult{Result: fmt.Sprintf("Error: tool authorization failed: %v", err)}, true
 	}
-	return deferred.CallDeferred(ctx, authorizedInput)
+	result, handled := deferred.CallDeferred(ctx, authorizedInput)
+	if sanitizer, ok := t.broker.(toolOutputSanitizer); ok {
+		result.Result = sanitizer.SanitizeToolOutput(result.Result)
+	}
+	return result, handled
 }

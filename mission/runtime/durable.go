@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"squadron/config/runtimevars"
 	"squadron/store"
 )
 
@@ -1361,6 +1362,9 @@ func (h *DurableHarness) commit(expectedRevision uint64, checkpoint Checkpoint, 
 }
 
 func (h *DurableHarness) commitWithMemory(expectedRevision uint64, checkpoint Checkpoint, events []Event, writes []store.MissionMemoryWrite) error {
+	if runtimevars.ContainsProtectedStructured(writes) {
+		return ErrProtectedRuntimeState
+	}
 	if len(writes) == 0 {
 		return h.commit(expectedRevision, checkpoint, events)
 	}
@@ -1375,7 +1379,16 @@ func (h *DurableHarness) commitWithMemory(expectedRevision uint64, checkpoint Ch
 	return memoryStore.CommitRuntimeWithMemory(checkpoint.RunID, expectedRevision, checkpointRecord, eventRecords, writes)
 }
 
+// ErrProtectedRuntimeState means a checkpoint would persist a known secret.
+// The rejected transition does not change the prior durable revision.
+var ErrProtectedRuntimeState = errors.New("runtime state contains a protected value")
+
 func encodeCommit(checkpoint Checkpoint, events []Event) (store.RuntimeCheckpointRecord, []store.RuntimeEventRecord, error) {
+	// Reject rather than mutate durable state: redacting a tool input, ID, or
+	// signed provider message could make recovery replay different work.
+	if runtimevars.ContainsProtectedStructured(checkpoint) || runtimevars.ContainsProtectedStructured(events) {
+		return store.RuntimeCheckpointRecord{}, nil, ErrProtectedRuntimeState
+	}
 	payload, err := json.Marshal(checkpoint)
 	if err != nil {
 		return store.RuntimeCheckpointRecord{}, nil, fmt.Errorf("encoding runtime checkpoint: %w", err)

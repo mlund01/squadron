@@ -46,17 +46,17 @@ Configures your LLM provider and generates
 a starter mission that demonstrates Squadron's core features.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		if warning, verr := validateConfigDir("."); verr != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", verr)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", verr)
 			os.Exit(1)
 		} else if warning != "" {
-			fmt.Fprintf(os.Stderr, "Warning: %s\n\n", warning)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Warning: %s\n\n", warning)
 			if !promptYesNo("Continue anyway?") {
 				return
 			}
 		}
 		dir, err := RunQuickstart(".")
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 			os.Exit(1)
 		}
 		fmt.Printf("\nSquadron configured at %s\n", dir)

@@ -24,11 +24,11 @@ Workspace variables and secrets are managed by Command Center and are not
 stored by the worker. For guided configuration, use 'squadron quickstart'.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		if err := applyHome(initConfigPath); err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 			os.Exit(1)
 		}
 		if err := RunInit(); err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 			os.Exit(1)
 		}
 	},

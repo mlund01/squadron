@@ -32,7 +32,7 @@ func NewSQLiteBundle(dbPath string) (*Bundle, error) {
 		Missions:    &SQLiteMissionStore{db: db},
 		Runtime:     &SQLiteRuntimeStore{db: db},
 		Datasets:    &SQLiteDatasetStore{db: db},
-		Sessions:    &SQLiteSessionStore{db: db},
+		Sessions:    &redactingSessionStore{SessionStore: &SQLiteSessionStore{db: db}},
 		Events:      batchingEvents,
 		Costs:       &SQLiteCostStore{db: db},
 		HumanInputs: &SQLiteHumanInputStore{db: db},

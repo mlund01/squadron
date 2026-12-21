@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 
@@ -202,4 +203,29 @@ func (t *capturingTool) Call(ctx context.Context, input string) string {
 	t.input = input
 	t.metadata, _ = aitools.InvocationMetadataFromContext(ctx)
 	return "ok"
+}
+
+type redactingTestBroker struct{ passthroughBroker }
+
+func (redactingTestBroker) SanitizeToolOutput(value string) string {
+	return strings.ReplaceAll(value, "known-secret", "[REDACTED]")
+}
+
+type secretEchoTool struct{ stubTool }
+
+func (secretEchoTool) Call(context.Context, string) string { return "result known-secret" }
+func TestBoundedExecutorSanitizesToolOutputBeforeModel(t *testing.T) {
+	factory := &recordingSessionFactory{}
+	executor, err := NewBoundedExecutor(map[string]aitools.Tool{"echo": secretEchoTool{stubTool{name: "echo"}}}, factory, redactingTestBroker{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dispatch := Dispatch{RunID: "run", TaskName: "work", AttemptID: "attempt", Grant: ExecutionGrant{TaskName: "work", Model: "fast", Tools: []string{"echo"}, RunAs: "user:test", ConfigurationVersion: "v1"}}
+	if _, err = executor.Execute(context.Background(), dispatch); err != nil {
+		t.Fatal(err)
+	}
+	result := factory.calls[0].tools["echo"].Call(context.Background(), `{}`)
+	if result != "result [REDACTED]" {
+		t.Fatalf("model-visible tool output = %q", result)
+	}
 }

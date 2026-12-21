@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/glamour"
+	"squadron/config/runtimevars"
 )
 
 // ChatHandler implements streamers.ChatHandler for terminal I/O
@@ -50,7 +51,7 @@ func (s *ChatHandler) AwaitClientAnswer() (string, error) {
 	if input != "" {
 		// Move cursor up, clear line, then print the user message in light brown with > prefix and indented
 		fmt.Print("\033[1A\033[K")
-		fmt.Printf("%s>  %s%s\n\n", ColorGray, ColorLightBrown, input+ColorReset)
+		fmt.Printf("%s>  %s%s\n\n", ColorGray, ColorLightBrown, runtimevars.Redact(input)+ColorReset)
 	}
 	return input, nil
 }
@@ -60,7 +61,7 @@ func (s *ChatHandler) Goodbye() {
 }
 
 func (s *ChatHandler) Error(err error) {
-	fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+	fmt.Fprintf(os.Stderr, "Error: %s\n", runtimevars.Redact(fmt.Sprint(err)))
 }
 
 func (s *ChatHandler) Thinking() {

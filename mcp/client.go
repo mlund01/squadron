@@ -17,12 +17,15 @@ import (
 	mcpproto "github.com/mark3labs/mcp-go/mcp"
 
 	"squadron/aitools"
+	"squadron/config/runtimevars"
 	"squadron/mcp/oauth"
 )
 
 // Spec describes one mcp block's desired configuration. Exactly one of
 // Command, URL, or Source must be set.
 type Spec struct {
+	// ResolveCredential is used solely on configured header and environment values.
+	ResolveCredential func(string) (string, error)
 	// Bare-command mode (no auto-install).
 	Command string
 
@@ -126,7 +129,20 @@ func LoadEphemeralWithContext(ctx context.Context, name string, spec Spec) (*Cli
 
 // bringUpTransport runs the full Start + Initialize + ListTools sequence.
 // Shared by Load and ensureAlive so respawns go through identical startup.
+type protectedError struct{ cause error }
+
+func (e protectedError) Error() string { return runtimevars.Redact(e.cause.Error()) }
+func (e protectedError) Unwrap() error { return e.cause }
+
 func bringUpTransport(ctx context.Context, name string, spec Spec) (*mcpgoclient.Client, []*ToolInfo, error) {
+	inner, tools, err := bringUpTransportRaw(ctx, name, spec)
+	if err != nil {
+		return nil, nil, protectedError{cause: err}
+	}
+	return inner, tools, nil
+}
+
+func bringUpTransportRaw(ctx context.Context, name string, spec Spec) (*mcpgoclient.Client, []*ToolInfo, error) {
 	if _, ok := ctx.Deadline(); !ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, DefaultLoadTimeout)
@@ -190,6 +206,27 @@ func bringUpTransport(ctx context.Context, name string, spec Spec) (*mcpgoclient
 // startTransport resolves the spec into a concrete mcpgoclient.Client. For
 // source-backed specs this triggers the auto-installer on first load.
 func startTransport(name string, spec Spec) (*mcpgoclient.Client, error) {
+	if spec.ResolveCredential != nil {
+		resolve := func(src map[string]string) (map[string]string, error) {
+			out := make(map[string]string, len(src))
+			for key, value := range src {
+				resolved, err := spec.ResolveCredential(value)
+				if err != nil {
+					return nil, err
+				}
+				out[key] = resolved
+			}
+			return out, nil
+		}
+		var err error
+		if spec.Headers, err = resolve(spec.Headers); err != nil {
+			return nil, fmt.Errorf("mcp %q: resolve headers: %w", name, err)
+		}
+		if spec.Env, err = resolve(spec.Env); err != nil {
+			return nil, fmt.Errorf("mcp %q: resolve environment: %w", name, err)
+		}
+	}
+
 	command, args, env, err := resolveSpawn(name, spec)
 	if err != nil {
 		return nil, err

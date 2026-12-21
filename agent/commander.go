@@ -1186,7 +1186,11 @@ func (s *Commander) ResumeTask(ctx context.Context, streamer CommanderStreamer) 
 
 			var toolRecordID string
 			if s.sessionLogger != nil && s.sessionID != "" {
-				toolRecordID, _ = s.sessionLogger.StartToolCall(s.callbacksTaskID, s.sessionID, tc.ID, tc.Name, actionInput)
+				var recordErr error
+				toolRecordID, recordErr = s.sessionLogger.StartToolCall(s.callbacksTaskID, s.sessionID, tc.ID, tc.Name, actionInput)
+				if recordErr != nil {
+					return fmt.Errorf("record tool call: %w", recordErr)
+				}
 			}
 
 			rawResult := tool.Call(ctx, actionInput)
@@ -1199,10 +1203,12 @@ func (s *Commander) ResumeTask(ctx context.Context, streamer CommanderStreamer) 
 				continue
 			}
 
-			result := MaybeInterrupted(ctx, rawResult)
+			result := newSecretInjector(s.secretValues).Sanitize(MaybeInterrupted(ctx, rawResult))
 
 			if toolRecordID != "" {
-				s.sessionLogger.CompleteToolCall(toolRecordID, result)
+				if err := s.sessionLogger.CompleteToolCall(toolRecordID, result); err != nil {
+					return fmt.Errorf("record tool result: %w", err)
+				}
 			}
 
 			resultContent := result
@@ -1397,7 +1403,7 @@ func (s *Commander) runLoop(ctx context.Context, currentInput string, resume boo
 			streamer.ReasoningStarted,
 			func(s string) { reasoningBuf.WriteString(s) },
 			func() {
-				streamer.ReasoningCompleted(reasoningBuf.String())
+				streamer.ReasoningCompleted(newSecretInjector(s.secretValues).Sanitize(reasoningBuf.String()))
 				reasoningBuf.Reset()
 			},
 		)
@@ -1638,7 +1644,11 @@ func (s *Commander) runLoop(ctx context.Context, currentInput string, resume boo
 			// Write-ahead: record tool call before execution
 			var toolRecordID string
 			if s.sessionLogger != nil && s.sessionID != "" {
-				toolRecordID, _ = s.sessionLogger.StartToolCall(s.callbacksTaskID, s.sessionID, tc.ID, tc.Name, actionInput)
+				var recordErr error
+				toolRecordID, recordErr = s.sessionLogger.StartToolCall(s.callbacksTaskID, s.sessionID, tc.ID, tc.Name, actionInput)
+				if recordErr != nil {
+					return fmt.Errorf("record tool call: %w", recordErr)
+				}
 			}
 
 			// Execute the tool
@@ -1661,11 +1671,13 @@ func (s *Commander) runLoop(ctx context.Context, currentInput string, resume boo
 				continue
 			}
 
-			result := MaybeInterrupted(ctx, rawResult)
+			result := newSecretInjector(s.secretValues).Sanitize(MaybeInterrupted(ctx, rawResult))
 
 			// Complete the tool call record
 			if toolRecordID != "" {
-				s.sessionLogger.CompleteToolCall(toolRecordID, result)
+				if err := s.sessionLogger.CompleteToolCall(toolRecordID, result); err != nil {
+					return fmt.Errorf("record tool result: %w", err)
+				}
 			}
 
 			// Apply result interception for large results
@@ -1999,7 +2011,7 @@ Wrap your final answer in <ANSWER> tags.
 				continue
 			}
 
-			result := MaybeInterrupted(ctx, tool.Call(ctx, string(tc.Input)))
+			result := newSecretInjector(s.secretValues).Sanitize(MaybeInterrupted(ctx, tool.Call(ctx, string(tc.Input))))
 			resultContent := result
 			if s.interceptor != nil {
 				ir := s.interceptor.Intercept(tc.Name, result)

@@ -2,11 +2,14 @@ package cmd
 
 import (
 	"fmt"
+	"io"
+	"log"
 	"os"
 	"os/signal"
 
 	"github.com/spf13/cobra"
 
+	"squadron/config/runtimevars"
 	"squadron/internal/paths"
 	squadronmcp "squadron/mcp"
 	"squadron/plugin"
@@ -47,7 +50,10 @@ func applyHome(configPath string) error {
 	return paths.SetHome(home)
 }
 
+func redactedWriter(destination io.Writer) io.Writer { return runtimevars.NewLogWriter(destination) }
+
 func Execute() {
+	log.SetOutput(runtimevars.NewLogWriter(log.Writer()))
 	// Ensure all plugins and MCP servers are cleaned up on exit
 	defer plugin.CloseAll()
 	defer squadronmcp.CloseAll()
@@ -63,7 +69,7 @@ func Execute() {
 	}()
 
 	if err := rootCmd.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(redactedWriter(os.Stderr), runtimevars.Redact(err.Error()))
 		os.Exit(1)
 	}
 }

@@ -33,11 +33,11 @@ var chatCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		if err := applyHome(configPath); err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 			os.Exit(1)
 		}
 		if err := EnsureInitialized(chatAutoInit); err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 			os.Exit(1)
 		}
 
@@ -51,7 +51,7 @@ var chatCmd = &cobra.Command{
 		}
 		cfg, err := config.LoadAndValidate(configPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error loading config: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error loading config: %v\n", err)
 			os.Exit(1)
 		}
 		opts.Config = cfg
@@ -62,26 +62,26 @@ var chatCmd = &cobra.Command{
 			}
 			currentUser, err := user.Current()
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error identifying local user: %v\n", err)
+				fmt.Fprintf(redactedWriter(os.Stderr), "Error identifying local user: %v\n", err)
 				os.Exit(1)
 			}
 			home, err := paths.SquadronHome()
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error locating Squadron state: %v\n", err)
+				fmt.Fprintf(redactedWriter(os.Stderr), "Error locating Squadron state: %v\n", err)
 				os.Exit(1)
 			}
 			key := "persistent"
 			if definition.Memory.Mode == "session" {
 				bytes := make([]byte, 16)
 				if _, err := rand.Read(bytes); err != nil {
-					fmt.Fprintf(os.Stderr, "Error creating session identity: %v\n", err)
+					fmt.Fprintf(redactedWriter(os.Stderr), "Error creating session identity: %v\n", err)
 					os.Exit(1)
 				}
 				key = hex.EncodeToString(bytes)
 			}
 			opts.MemoryStore, err = agent.NewManagedMemoryStore(home, definition.Memory, "cli:"+currentUser.Uid, agentName, key)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error opening agent memory: %v\n", err)
+				fmt.Fprintf(redactedWriter(os.Stderr), "Error opening agent memory: %v\n", err)
 				os.Exit(1)
 			}
 			break
@@ -99,7 +99,7 @@ var chatCmd = &cobra.Command{
 		}
 		debugLogger, err := mission.NewDebugLogger(debugDir)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error creating debug logger: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error creating debug logger: %v\n", err)
 			os.Exit(1)
 		}
 		defer debugLogger.Close()
@@ -114,7 +114,7 @@ var chatCmd = &cobra.Command{
 		// Create the agent
 		a, err := agent.New(ctx, opts)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 			os.Exit(1)
 		}
 		defer a.Close()

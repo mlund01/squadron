@@ -17,6 +17,7 @@ import (
 	"squadron/agent"
 	"squadron/aitools"
 	"squadron/config"
+	"squadron/config/runtimevars"
 	"squadron/humaninput"
 	"squadron/notification"
 	"squadron/store"
@@ -110,6 +111,10 @@ type Client struct {
 
 	// Callback fired when config loads successfully for the first time (or reloads)
 	OnConfigLoaded func(cfg *config.Config)
+	// OnConfigPrepared initializes dependencies before publishing a new config.
+	OnConfigPrepared func(cfg *config.Config) error
+	// OnVariablesSynced can initialize local dependencies before config reload.
+	OnVariablesSynced func() error
 }
 
 func (c *Client) ConfigureWorkerIdentity(profile commandcenter.Profile) error {
@@ -274,6 +279,7 @@ func (c *Client) connectToURL(url string) error {
 	c.ws = ws
 	c.connQuit = quit
 	c.done = done
+	c.connected = true
 	c.connMu.Unlock()
 
 	// Each pump captures its own conn + quit so it only ever touches the
@@ -281,13 +287,16 @@ func (c *Client) connectToURL(url string) error {
 	// them to send/receive messages.
 	go c.readPump(ws, done)
 	go c.writePump(ws, quit)
-	c.connected = true
 
 	// Register with commander. If registration fails, tear down just the
 	// socket — do NOT call Close(), which would cancel c.ctx and prevent
 	// any future reconnect attempts on this client.
 	if err := c.register(url); err != nil {
-		c.connected = false
+		c.connMu.Lock()
+		if c.ws == ws {
+			c.connected = false
+		}
+		c.connMu.Unlock()
 		ws.Close()
 		return fmt.Errorf("register: %w", err)
 	}
@@ -301,6 +310,8 @@ func (c *Client) connectToURL(url string) error {
 
 // IsConnected returns whether the client has an active commander connection.
 func (c *Client) IsConnected() bool {
+	c.connMu.Lock()
+	defer c.connMu.Unlock()
 	return c.connected
 }
 
@@ -319,14 +330,21 @@ func (c *Client) HasConfig() bool {
 
 // Run blocks until the connection is closed or the context is cancelled.
 func (c *Client) Run() error {
-	if !c.connected {
+	c.connMu.Lock()
+	connected, done := c.connected, c.done
+	c.connMu.Unlock()
+	if !connected {
 		// Not connected yet — just block until context is cancelled
 		<-c.ctx.Done()
 		return nil
 	}
 	select {
-	case <-c.done:
-		c.connected = false
+	case <-done:
+		c.connMu.Lock()
+		if c.done == done {
+			c.connected = false
+		}
+		c.connMu.Unlock()
 		return fmt.Errorf("connection closed")
 	case <-c.ctx.Done():
 		return nil
@@ -340,10 +358,10 @@ func (c *Client) SetConcurrencyTracker(ct ConcurrencyTracker) {
 
 // Close shuts down the client.
 func (c *Client) Close() {
-	c.connected = false
 	c.stop()
 	c.closeConversations()
 	c.connMu.Lock()
+	c.connected = false
 	if c.connQuit != nil {
 		close(c.connQuit)
 		c.connQuit = nil
@@ -414,6 +432,11 @@ func (c *Client) ReloadConfig() error {
 	if err != nil {
 		return fmt.Errorf("config validation failed: %w", err)
 	}
+	if c.OnConfigPrepared != nil {
+		if err := c.OnConfigPrepared(newCfg); err != nil {
+			return fmt.Errorf("prepare configuration: %w", err)
+		}
+	}
 
 	c.cfgMu.Lock()
 	oldCfg := c.cfg
@@ -473,7 +496,7 @@ func (c *Client) register(commandCenterURL string) error {
 
 	req, err := protocol.NewRequest(protocol.TypeRegister, &protocol.RegisterPayload{
 		SupportedProtocolVersions: []int{1},
-		Capabilities:              []string{"worker-dpop", "mcp-broker"},
+		Capabilities:              []string{"worker-dpop", "mcp-broker", "sensitive-variables-v1"},
 		InstanceName:              instanceName,
 		Version:                   c.version,
 		ConfigReady:               c.HasConfig(),
@@ -502,13 +525,20 @@ func (c *Client) register(commandCenterURL string) error {
 	}
 	if c.workerIdentity != nil {
 		proofEnabled := false
+		variableProtectionEnabled := false
 		for _, capability := range ack.EnabledCapabilities {
 			if capability == "worker-dpop" {
 				proofEnabled = true
 			}
+			if capability == "sensitive-variables-v1" {
+				variableProtectionEnabled = true
+			}
 		}
 		if !proofEnabled || ack.WorkspaceID == "" {
 			return fmt.Errorf("Command Center did not confirm worker identity")
+		}
+		if !variableProtectionEnabled {
+			return fmt.Errorf("Command Center does not support protected workspace variables")
 		}
 	}
 
@@ -534,7 +564,10 @@ func (c *Client) readPump(ws *websocket.Conn, done chan struct{}) {
 	for {
 		_, message, err := ws.ReadMessage()
 		if err != nil {
-			if c.connected && websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseNormalClosure) {
+			c.connMu.Lock()
+			current := c.connected && c.ws == ws
+			c.connMu.Unlock()
+			if current && websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseNormalClosure) {
 				log.Printf("WebSocket read error: %v", err)
 			}
 			return
@@ -642,7 +675,26 @@ func (c *Client) dispatch(env *protocol.Envelope) {
 }
 
 func (c *Client) sendEnvelope(env *protocol.Envelope) error {
-	data, err := json.Marshal(env)
+	safeEnvelope := *env
+	if env.Type == protocol.TypeMissionEvent || env.Type == protocol.TypeChatEvent {
+		var payload map[string]json.RawMessage
+		if err := json.Unmarshal(env.Payload, &payload); err != nil {
+			return fmt.Errorf("decode event for redaction: %w", err)
+		}
+		if data, ok := payload["data"]; ok {
+			redacted, err := runtimevars.RedactJSON(data)
+			if err != nil {
+				return fmt.Errorf("redact event: %w", err)
+			}
+			payload["data"] = redacted
+		}
+		var err error
+		safeEnvelope.Payload, err = json.Marshal(payload)
+		if err != nil {
+			return fmt.Errorf("encode event for redaction: %w", err)
+		}
+	}
+	data, err := json.Marshal(&safeEnvelope)
 	if err != nil {
 		return err
 	}

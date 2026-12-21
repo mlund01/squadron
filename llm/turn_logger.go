@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"time"
+
+	"squadron/config/runtimevars"
 )
 
 const contentPreviewMaxLen = 200
@@ -42,14 +44,14 @@ type turnSnapshot struct {
 
 // messageSnapshot captures one message's state without the full payload.
 type messageSnapshot struct {
-	Index          int              `json:"index"`
-	Role           string           `json:"role"`
-	ContentPreview string           `json:"content_preview,omitempty"`
-	ContentLength  int              `json:"content_length"`
-	HasImage       bool             `json:"has_image"`
-	ImageMediaType string           `json:"image_media_type,omitempty"`
-	ImageBytes     int              `json:"image_bytes,omitempty"`
-	Pruned         bool             `json:"pruned"`
+	Index          int               `json:"index"`
+	Role           string            `json:"role"`
+	ContentPreview string            `json:"content_preview,omitempty"`
+	ContentLength  int               `json:"content_length"`
+	HasImage       bool              `json:"has_image"`
+	ImageMediaType string            `json:"image_media_type,omitempty"`
+	ImageBytes     int               `json:"image_bytes,omitempty"`
+	Pruned         bool              `json:"pruned"`
 	Metadata       *metadataSnapshot `json:"metadata"`
 }
 
@@ -67,7 +69,7 @@ func (tl *TurnLogger) LogTurn(action string, messages []Message) {
 	snap := turnSnapshot{
 		Turn:         tl.turnCount,
 		Timestamp:    time.Now().Format(time.RFC3339Nano),
-		Action:       action,
+		Action:       runtimevars.Redact(action),
 		MessageCount: len(messages),
 		Messages:     make([]messageSnapshot, len(messages)),
 	}
@@ -80,7 +82,7 @@ func (tl *TurnLogger) LogTurn(action string, messages []Message) {
 		}
 
 		// Content info
-		text := msg.GetTextContent()
+		text := runtimevars.Redact(msg.GetTextContent())
 		ms.ContentLength = len(text)
 		if len(text) > contentPreviewMaxLen {
 			ms.ContentPreview = text[:contentPreviewMaxLen] + "..."

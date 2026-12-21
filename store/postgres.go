@@ -36,7 +36,7 @@ func NewPostgresBundle(connStr string) (*Bundle, error) {
 		Missions:    &PgMissionStore{db: db},
 		Runtime:     &PgRuntimeStore{db: db},
 		Datasets:    &PgDatasetStore{db: db},
-		Sessions:    &PgSessionStore{db: db},
+		Sessions:    &redactingSessionStore{SessionStore: &PgSessionStore{db: db}},
 		Events:      batchingEvents,
 		Costs:       &PgCostStore{db: db},
 		HumanInputs: &PgHumanInputStore{db: db},

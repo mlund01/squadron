@@ -22,12 +22,12 @@ var verifyCmd = &cobra.Command{
 			configPath = args[0]
 		}
 		if err := applyHome(configPath); err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 			os.Exit(1)
 		}
 		cfg, err := config.LoadAndValidate(configPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 			os.Exit(1)
 		}
 
@@ -39,7 +39,7 @@ var verifyCmd = &cobra.Command{
 		if cfg.Gateway != nil {
 			bin, err := gateway.EnsureInstalled(cfg.Gateway.Name, cfg.Gateway.Version, cfg.Gateway.Source)
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "Error: gateway %q failed to install: %v\n", cfg.Gateway.Name, err)
+				fmt.Fprintf(redactedWriter(os.Stderr), "Error: gateway %q failed to install: %v\n", cfg.Gateway.Name, err)
 				os.Exit(1)
 			}
 			gatewayBinaryPath = bin
@@ -70,9 +70,10 @@ var verifyCmd = &cobra.Command{
 			fmt.Printf("  - %s (provider: %s, models: %v)\n", m.Name, m.Provider, keys)
 		}
 		fmt.Printf("Found %d variable(s)\n", len(cfg.Variables))
+		sensitivity := config.RuntimeVarSensitivity()
 		for _, v := range cfg.Variables {
 			resolved, _ := config.ResolveVariableValue(&v)
-			if v.Secret {
+			if v.Secret || sensitivity[v.Name] {
 				if resolved != "" {
 					fmt.Printf("  - %s (secret, set)\n", v.Name)
 				} else {

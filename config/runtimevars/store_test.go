@@ -23,3 +23,39 @@ func TestReplaceCopiesAndRemovesValues(t *testing.T) {
 		t.Fatalf("LoadAll returned an alias; stored value is %q", value)
 	}
 }
+
+func TestSensitivityPreservedAndLegacyDefaultsToSecret(t *testing.T) {
+	ReplaceTyped(map[string]Value{"region": {Value: "west", Secret: false}, "token": {Value: "secret", Secret: true}})
+	t.Cleanup(func() { Replace(nil) })
+	flags := Sensitivity()
+	if flags["region"] || !flags["token"] {
+		t.Fatalf("incorrect sensitivity: %#v", flags)
+	}
+	flags["token"] = false
+	if !Sensitivity()["token"] {
+		t.Fatal("sensitivity map aliases the store")
+	}
+	Replace(map[string]string{"legacy": "value"})
+	if !Sensitivity()["legacy"] {
+		t.Fatal("legacy value was not marked sensitive")
+	}
+	Set("temporary", "value")
+	if !Sensitivity()["temporary"] {
+		t.Fatal("runtime credential was not marked sensitive")
+	}
+}
+
+func TestReplaceTypedCopiesValuesAndRemovesOldEntries(t *testing.T) {
+	input := map[string]Value{"token": {Value: "original", Secret: true}}
+	ReplaceTyped(input)
+	t.Cleanup(func() { Replace(nil) })
+	input["token"] = Value{Value: "mutated", Secret: false}
+	value, err := Get("token")
+	if err != nil || value != "original" || !Sensitivity()["token"] {
+		t.Fatal("typed snapshot was not copied")
+	}
+	ReplaceTyped(map[string]Value{"region": {Value: "west", Secret: false}})
+	if _, err := Get("token"); err == nil {
+		t.Fatal("old typed entry remained after replacement")
+	}
+}

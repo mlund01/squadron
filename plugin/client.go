@@ -145,6 +145,16 @@ func LoadPlugin(name, version, source string) (*PluginClient, error) {
 	return pc, nil
 }
 
+// CredentialSettings returns the configuration fields the plugin declares
+// as credential-bearing. Older plugins declare none.
+func (p *PluginClient) CredentialSettings() ([]string, error) {
+	provider, ok := p.provider.(interface{ CredentialSettings() ([]string, error) })
+	if !ok {
+		return nil, nil
+	}
+	return provider.CredentialSettings()
+}
+
 // Configure passes settings to the plugin
 func (p *PluginClient) Configure(settings map[string]string) error {
 	return p.provider.Configure(settings)

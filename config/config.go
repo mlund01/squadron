@@ -15,6 +15,7 @@ import (
 
 	schemafunc "squadron/config/functions"
 	"squadron/config/runtimemodels"
+	"squadron/config/runtimevars"
 	"squadron/internal/paths"
 	squadronmcp "squadron/mcp"
 	"squadron/mcp/oauth"
@@ -164,16 +165,19 @@ func LoadMCPHost(path string) (*MCPHostConfig, error) {
 	}
 
 	varsCtx, _ := buildVarsContext(allVars)
+	transportCtx, refs, err := buildHostSecretContext(varsCtx, allVars)
+	if err != nil {
+		return nil, err
+	}
 
 	// Last block wins, matching the full loader's singleton handling.
 	var hostCfg *MCPHostConfig
 	for _, block := range hostBlocks {
-		var mc MCPHostConfig
-		if diags := gohcl.DecodeBody(block.Body, varsCtx, &mc); diags.HasErrors() {
-			return nil, fmt.Errorf("mcp_host: %w", diags)
+		mc, err := parseMCPHostBlock(block, varsCtx, transportCtx, refs)
+		if err != nil {
+			return nil, err
 		}
-		mc.Defaults()
-		hostCfg = &mc
+		hostCfg = mc
 	}
 	return hostCfg, nil
 }
@@ -266,6 +270,10 @@ func LoadMCPSpecs(path string) ([]MCPServer, error) {
 	}
 
 	varsCtx, _ := buildVarsContext(allVars)
+	transportCtx, refs, err := buildTransportContext(varsCtx, allVars)
+	if err != nil {
+		return nil, err
+	}
 
 	// Decode all mcp blocks against the vars context. We reuse the same
 	// parseMCPServerBlock helper Stage 1.5b uses in the full loader so
@@ -273,7 +281,7 @@ func LoadMCPSpecs(path string) ([]MCPServer, error) {
 	var servers []MCPServer
 	for _, pf := range perFile {
 		for _, block := range pf.mcp {
-			srv, err := parseMCPServerBlock(block, varsCtx)
+			srv, err := parseMCPServerBlock(block, varsCtx, transportCtx, refs)
 			if err != nil {
 				continue // skip malformed blocks rather than fail the whole call
 			}
@@ -936,6 +944,10 @@ func loadFromFiles(configDir string, files []string) (*Config, error) {
 
 	// Build vars context
 	varsCtx, resolvedVars := buildVarsContext(allVars)
+	transportCtx, refs, err := buildTransportContext(varsCtx, allVars)
+	if err != nil {
+		return nil, err
+	}
 
 	// Stage 1.4 (NEW): parse `packet "name" { ... }` blocks BEFORE every
 	// downstream stage so the exclusion filter below can drop any other
@@ -1231,15 +1243,17 @@ func loadFromFiles(configDir string, files []string) (*Config, error) {
 	// to be `mcp { ... }` but was renamed to free up the `mcp` keyword for
 	// labeled consumer-side blocks.
 	var mcpHostConfig *MCPHostConfig
+	hostCtx, hostRefs, err := buildHostSecretContext(varsCtx, allVars)
+	if err != nil {
+		return nil, err
+	}
 	for _, pb := range allParsedBlocks {
 		for _, block := range pb.MCPHost {
-			var mc MCPHostConfig
-			diags := gohcl.DecodeBody(block.Body, varsCtx, &mc)
-			if diags.HasErrors() {
-				return nil, fmt.Errorf("mcp_host: %w", diags)
+			mc, err := parseMCPHostBlock(block, varsCtx, hostCtx, hostRefs)
+			if err != nil {
+				return nil, err
 			}
-			mc.Defaults()
-			mcpHostConfig = &mc
+			mcpHostConfig = mc
 		}
 	}
 
@@ -1263,7 +1277,7 @@ func loadFromFiles(configDir string, files []string) (*Config, error) {
 
 	for _, pb := range allParsedBlocks {
 		for _, block := range pb.Plugins {
-			p, err := parsePluginBlock(block, varsCtx)
+			p, err := parsePluginBlock(block, varsCtx, transportCtx)
 			if err != nil {
 				return nil, err
 			}
@@ -1305,7 +1319,7 @@ func loadFromFiles(configDir string, files []string) (*Config, error) {
 			// the plugin binary is running and ListTools works for metadata
 			loadedPlugins[p.Name] = client
 
-			if err := configurePlugin(client, p.Name, p.Settings); err != nil {
+			if err := configurePluginCredentials(client, p.Name, p.Settings, refs); err != nil {
 				return nil, err
 			}
 		}
@@ -1319,7 +1333,7 @@ func loadFromFiles(configDir string, files []string) (*Config, error) {
 	var gatewayCfg *Gateway
 	for _, pb := range allParsedBlocks {
 		for _, block := range pb.Gateways {
-			g, err := parseGatewayBlock(block, varsCtx)
+			g, err := parseGatewayBlock(block, varsCtx, transportCtx, refs)
 			if err != nil {
 				return nil, err
 			}
@@ -1348,7 +1362,7 @@ func loadFromFiles(configDir string, files []string) (*Config, error) {
 	loadedMCPErrors := make(map[string]error)
 	for _, pb := range allParsedBlocks {
 		for _, block := range pb.MCPServers {
-			srv, err := parseMCPServerBlock(block, varsCtx)
+			srv, err := parseMCPServerBlock(block, varsCtx, transportCtx, refs)
 			if err != nil {
 				return nil, err
 			}
@@ -1360,23 +1374,28 @@ func loadFromFiles(configDir string, files []string) (*Config, error) {
 			// Make config-level OAuth client credentials available to the
 			// transport for this worker process.
 			if srv.ClientID != "" {
+				clientSecret, err := srv.ResolveCredential(srv.ClientSecret)
+				if err != nil {
+					return nil, fmt.Errorf("mcp %q client secret: %w", srv.Name, err)
+				}
 				if err := oauth.SaveClientCredentials(srv.Name, oauth.ClientCredentials{
 					ClientID:     srv.ClientID,
-					ClientSecret: srv.ClientSecret,
+					ClientSecret: clientSecret,
 				}); err != nil {
 					return nil, fmt.Errorf("mcp '%s': saving client credentials: %w", srv.Name, err)
 				}
 			}
 
 			client, err := squadronmcp.Load(srv.Name, squadronmcp.Spec{
-				Command: srv.Command,
-				URL:     srv.URL,
-				Headers: srv.Headers,
-				Source:  srv.Source,
-				Version: srv.Version,
-				Entry:   srv.Entry,
-				Args:    srv.Args,
-				Env:     srv.Env,
+				Command:           srv.Command,
+				URL:               srv.URL,
+				Headers:           srv.Headers,
+				Source:            srv.Source,
+				Version:           srv.Version,
+				Entry:             srv.Entry,
+				Args:              srv.Args,
+				Env:               srv.Env,
+				ResolveCredential: srv.ResolveCredential,
 			})
 			if err != nil {
 				loadedMCPClients[srv.Name] = nil
@@ -1564,6 +1583,56 @@ type pluginConfigurer interface {
 	Configure(settings map[string]string) error
 }
 
+type pluginCredentialConfigurer interface {
+	pluginConfigurer
+	CredentialSettings() ([]string, error)
+}
+
+// configurePluginCredentials resolves references only in fields the plugin has
+// explicitly declared for credentials. Model-supplied tool input is never used.
+func configurePluginCredentials(client pluginCredentialConfigurer, name string, settings map[string]string, refs *runtimevars.References) error {
+	resolved := make(map[string]string, len(settings))
+	protected := make(map[string]bool)
+	for key, value := range settings {
+		for _, token := range refs.Names() {
+			if strings.Contains(value, token) {
+				protected[key] = true
+				break
+			}
+		}
+		resolved[key] = value
+	}
+	if len(protected) > 0 {
+		declared, err := client.CredentialSettings()
+		if err != nil {
+			return fmt.Errorf("plugin %q: cannot read credential settings: %w", name, err)
+		}
+		allowed := make(map[string]bool, len(declared))
+		for _, key := range declared {
+			allowed[key] = true
+		}
+		for key := range protected {
+			if !allowed[key] {
+				return fmt.Errorf("plugin %q setting %q is not declared as a credential", name, key)
+			}
+			value, err := refs.Resolve(settings[key])
+			if err != nil {
+				return fmt.Errorf("plugin %q setting %q: %w", name, key, err)
+			}
+			resolved[key] = value
+		}
+	}
+	if err := configurePlugin(client, name, resolved); err != nil {
+		// Plugin errors can contain settings. Do not forward them when protected
+		// values were handed to the plugin.
+		if len(protected) > 0 {
+			return fmt.Errorf("plugin %q failed to configure with credentials", name)
+		}
+		return err
+	}
+	return nil
+}
+
 // configurePlugin always calls Configure on the plugin — some plugins
 // require it to initialize internal state even when no settings are
 // provided. When the user did supply settings, empty values are
@@ -1720,19 +1789,111 @@ func parseToolBlock(block *hcl.Block, baseCtx *hcl.EvalContext, loadedPlugins ma
 	return tool, nil
 }
 
+// buildHostSecretContext uses late-bound references for every workspace
+// variable in an authentication secret, irrespective of its current flag.
+func buildHostSecretContext(public *hcl.EvalContext, variables []Variable) (*hcl.EvalContext, *runtimevars.References, error) {
+	names := make(map[string]bool)
+	for _, variable := range variables {
+		names[variable.Name] = true
+	}
+	for name := range RuntimeVarSnapshot() {
+		names[name] = true
+	}
+	list := make([]string, 0, len(names))
+	for name := range names {
+		list = append(list, name)
+	}
+	refs, err := runtimevars.NewReferences(list)
+	if err != nil {
+		return nil, nil, err
+	}
+	values := make(map[string]cty.Value)
+	for name, token := range refs.Names() {
+		values[name] = cty.StringVal(token)
+	}
+	vars := make(map[string]cty.Value, len(public.Variables))
+	for name, value := range public.Variables {
+		vars[name] = value
+	}
+	vars["vars"] = cty.ObjectVal(values)
+	return &hcl.EvalContext{Variables: vars, Functions: public.Functions}, refs, nil
+}
+
+// buildTransportContext replaces sensitive values with opaque references. Only
+// credential-bearing connector fields are evaluated against this context.
+func buildTransportContext(public *hcl.EvalContext, variables []Variable) (*hcl.EvalContext, *runtimevars.References, error) {
+	declared := make(map[string]Variable, len(variables))
+	for _, v := range variables {
+		declared[v.Name] = v
+	}
+	names := make([]string, 0)
+	snapshot := RuntimeVarSnapshot()
+	for name, value := range snapshot {
+		v, ok := declared[name]
+		if !ok || v.Secret || value.Secret {
+			names = append(names, name)
+		}
+	}
+	for _, v := range variables {
+		if v.Secret {
+			if _, ok := snapshot[v.Name]; !ok {
+				names = append(names, v.Name)
+			}
+		}
+	}
+	refs, err := runtimevars.NewReferences(names)
+	if err != nil {
+		return nil, nil, err
+	}
+	values := make(map[string]cty.Value)
+	for k, v := range public.Variables["vars"].AsValueMap() {
+		values[k] = v
+	}
+	for name, token := range refs.Names() {
+		values[name] = cty.StringVal(token)
+	}
+	vars := make(map[string]cty.Value, len(public.Variables))
+	for k, v := range public.Variables {
+		vars[k] = v
+	}
+	vars["vars"] = cty.ObjectVal(values)
+	return &hcl.EvalContext{Variables: vars, Functions: public.Functions}, refs, nil
+}
+
 // buildVarsContext creates context with just vars
 func buildVarsContext(vars []Variable) (*hcl.EvalContext, map[string]cty.Value) {
+	// General configuration and mission expressions never receive sensitive
+	// or undeclared runtime values.
 	varsMap := make(map[string]cty.Value)
-	fileVars := LoadVars()
-
-	// Expose every Command Center value as vars.<name> with no declaration required.
-	for k, val := range fileVars {
-		varsMap[k] = cty.StringVal(val)
+	fileVars := RuntimeVarSnapshot()
+	declared := make(map[string]Variable, len(vars))
+	for _, v := range vars {
+		declared[v.Name] = v
 	}
+
+	for k, val := range fileVars {
+		v, isDeclared := declared[k]
+		if !isDeclared || v.Secret || val.Secret {
+			continue
+		}
+		varsMap[k] = cty.StringVal(val.Value)
+	}
+
+	protectedNames := make([]string, 0)
+	for name, value := range fileVars {
+		v, declared := declared[name]
+		if !declared || v.Secret || value.Secret {
+			protectedNames = append(protectedNames, name)
+		}
+	}
+	runtimevars.ProtectNames(protectedNames)
 
 	// Declared variables still apply defaults / empty fallback when Command
 	// Center has no stored value. A stored value always wins over a default.
 	for _, v := range vars {
+		if v.Secret || fileVars[v.Name].Secret {
+			continue
+		}
 		if _, ok := varsMap[v.Name]; ok {
 			continue
 		}
@@ -3330,7 +3491,7 @@ func parseRouterBlock(block *hcl.Block, ctx *hcl.EvalContext) (*TaskRouter, erro
 }
 
 // parsePluginBlock parses a plugin block with optional settings
-func parsePluginBlock(block *hcl.Block, ctx *hcl.EvalContext) (*Plugin, error) {
+func parsePluginBlock(block *hcl.Block, ctx, transportCtx *hcl.EvalContext) (*Plugin, error) {
 	pluginName := block.Labels[0]
 
 	// Parse the plugin block content
@@ -3386,7 +3547,7 @@ func parsePluginBlock(block *hcl.Block, ctx *hcl.EvalContext) (*Plugin, error) {
 			}
 
 			for name, attr := range attrs {
-				val, diags := attr.Expr.Value(ctx)
+				val, diags := attr.Expr.Value(transportCtx)
 				if diags.HasErrors() {
 					return nil, fmt.Errorf("plugin '%s' setting '%s': %w", pluginName, name, diags)
 				}
@@ -3414,7 +3575,7 @@ func parsePluginBlock(block *hcl.Block, ctx *hcl.EvalContext) (*Plugin, error) {
 // parseGatewayBlock parses a `gateway "name" { source, version, settings { ... } }`
 // block. Mirrors the plugin parser since gateways follow the same source +
 // version + settings shape on disk.
-func parseGatewayBlock(block *hcl.Block, ctx *hcl.EvalContext) (*Gateway, error) {
+func parseGatewayBlock(block *hcl.Block, ctx, transportCtx *hcl.EvalContext, refs *runtimevars.References) (*Gateway, error) {
 	name := block.Labels[0]
 
 	content, _, diags := block.Body.PartialContent(&hcl.BodySchema{
@@ -3431,7 +3592,7 @@ func parseGatewayBlock(block *hcl.Block, ctx *hcl.EvalContext) (*Gateway, error)
 		return nil, fmt.Errorf("gateway %q: %w", name, diags)
 	}
 
-	g := &Gateway{Name: name, Settings: make(map[string]string)}
+	g := &Gateway{Name: name, Settings: make(map[string]string), credentialRefs: refs}
 
 	if attr, ok := content.Attributes["source"]; ok {
 		val, diags := attr.Expr.Value(ctx)
@@ -3448,6 +3609,11 @@ func parseGatewayBlock(block *hcl.Block, ctx *hcl.EvalContext) (*Gateway, error)
 	g.Version = versionVal.AsString()
 
 	storeSetting := func(k string, v cty.Value) error {
+		for _, token := range refs.Names() {
+			if strings.Contains(k, token) {
+				return fmt.Errorf("gateway %q settings keys cannot reference secrets", name)
+			}
+		}
 		switch {
 		case v.Type() == cty.String:
 			g.Settings[k] = v.AsString()
@@ -3461,9 +3627,17 @@ func parseGatewayBlock(block *hcl.Block, ctx *hcl.EvalContext) (*Gateway, error)
 		return nil
 	}
 
+	markRuntimeVars := func(expr hcl.Expression) {
+		for _, traversal := range expr.Variables() {
+			if traversal.RootName() == "vars" {
+				g.requiresRuntimeVars = true
+			}
+		}
+	}
 	// Attribute-style: `settings = { key = value, ... }` (documented form).
 	if attr, ok := content.Attributes["settings"]; ok {
-		val, diags := attr.Expr.Value(ctx)
+		markRuntimeVars(attr.Expr)
+		val, diags := attr.Expr.Value(transportCtx)
 		if diags.HasErrors() {
 			return nil, fmt.Errorf("gateway %q settings: %w", name, diags)
 		}
@@ -3490,7 +3664,8 @@ func parseGatewayBlock(block *hcl.Block, ctx *hcl.EvalContext) (*Gateway, error)
 			return nil, fmt.Errorf("gateway %q settings: %w", name, diags)
 		}
 		for k, attr := range attrs {
-			val, diags := attr.Expr.Value(ctx)
+			markRuntimeVars(attr.Expr)
+			val, diags := attr.Expr.Value(transportCtx)
 			if diags.HasErrors() {
 				return nil, fmt.Errorf("gateway %q setting %q: %w", name, k, diags)
 			}
@@ -3503,11 +3678,46 @@ func parseGatewayBlock(block *hcl.Block, ctx *hcl.EvalContext) (*Gateway, error)
 	return g, nil
 }
 
+// The host secret is the only field evaluated with credential references.
+func parseMCPHostBlock(block *hcl.Block, public, trusted *hcl.EvalContext, refs *runtimevars.References) (*MCPHostConfig, error) {
+	content, diags := block.Body.Content(&hcl.BodySchema{Attributes: []hcl.AttributeSchema{{Name: "enabled"}, {Name: "port"}, {Name: "secret"}}})
+	if diags.HasErrors() {
+		return nil, fmt.Errorf("mcp_host: %w", diags)
+	}
+	mc := &MCPHostConfig{credentialRefs: refs}
+	for name, attr := range content.Attributes {
+		for _, traversal := range attr.Expr.Variables() {
+			if traversal.RootName() == "vars" {
+				mc.requiresRuntimeVars = true
+			}
+		}
+		ctx := public
+		if name == "secret" {
+			mc.secretConfigured = true
+			ctx = trusted
+		}
+		var target any
+		switch name {
+		case "enabled":
+			target = &mc.Enabled
+		case "port":
+			target = &mc.Port
+		case "secret":
+			target = &mc.Secret
+		}
+		if d := gohcl.DecodeExpression(attr.Expr, ctx, target); d.HasErrors() {
+			return nil, fmt.Errorf("mcp_host %s: %w", name, d)
+		}
+	}
+	mc.Defaults()
+	return mc, nil
+}
+
 // parseMCPServerBlock parses a consumer-side `mcp "name" { ... }` block.
 // All fields are optional at parse time — Validate() on the returned struct
 // enforces the exactly-one-of command/url/source rule and the transport-gated
 // field rules.
-func parseMCPServerBlock(block *hcl.Block, ctx *hcl.EvalContext) (*MCPServer, error) {
+func parseMCPServerBlock(block *hcl.Block, ctx, transportCtx *hcl.EvalContext, refs *runtimevars.References) (*MCPServer, error) {
 	name := block.Labels[0]
 
 	content, _, diags := block.Body.PartialContent(&hcl.BodySchema{
@@ -3528,14 +3738,18 @@ func parseMCPServerBlock(block *hcl.Block, ctx *hcl.EvalContext) (*MCPServer, er
 		return nil, fmt.Errorf("mcp '%s': %w", name, diags)
 	}
 
-	srv := &MCPServer{Name: name}
+	srv := &MCPServer{Name: name, credentialRefs: refs}
 
 	getString := func(key string) (string, error) {
 		attr, ok := content.Attributes[key]
 		if !ok {
 			return "", nil
 		}
-		val, d := attr.Expr.Value(ctx)
+		evalCtx := ctx
+		if key == "client_secret" {
+			evalCtx = transportCtx
+		}
+		val, d := attr.Expr.Value(evalCtx)
 		if d.HasErrors() {
 			return "", fmt.Errorf("mcp '%s': %s: %w", name, key, d)
 		}
@@ -3570,7 +3784,7 @@ func parseMCPServerBlock(block *hcl.Block, ctx *hcl.EvalContext) (*MCPServer, er
 		if !ok {
 			return nil, nil
 		}
-		val, d := attr.Expr.Value(ctx)
+		val, d := attr.Expr.Value(transportCtx)
 		if d.HasErrors() {
 			return nil, fmt.Errorf("mcp '%s': %s: %w", name, key, d)
 		}
@@ -3579,6 +3793,11 @@ func parseMCPServerBlock(block *hcl.Block, ctx *hcl.EvalContext) (*MCPServer, er
 			k, v := it.Element()
 			if k.Type() != cty.String {
 				return nil, fmt.Errorf("mcp '%s': %s keys must be strings", name, key)
+			}
+			for _, token := range refs.Names() {
+				if strings.Contains(k.AsString(), token) {
+					return nil, fmt.Errorf("mcp %q: %s keys cannot reference secrets", name, key)
+				}
 			}
 			switch {
 			case v.Type() == cty.String:

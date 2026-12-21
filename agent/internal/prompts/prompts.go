@@ -64,24 +64,8 @@ func formatSkillsSection(skills []SkillInfo) string {
 	return sb.String()
 }
 
-// formatSecretsSection formats the secrets info for the prompt
-func formatSecretsSection(secrets []SecretInfo) string {
-	if len(secrets) == 0 {
-		return ""
-	}
-
-	var sb strings.Builder
-	sb.WriteString("## Available Secrets\n\n")
-	sb.WriteString("Use `${secrets.<name>}` in tool input JSON. Values are injected at runtime. Never output actual secret values.\n\n")
-	for _, s := range secrets {
-		if s.Description != "" {
-			sb.WriteString(fmt.Sprintf("- `${secrets.%s}` - %s\n", s.Name, s.Description))
-		} else {
-			sb.WriteString(fmt.Sprintf("- `${secrets.%s}`\n", s.Name))
-		}
-	}
-	return sb.String()
-}
+// Protected values are not advertised as selectable tool arguments.
+func formatSecretsSection(_ []SecretInfo) string { return "" }
 
 // getModeInstructions returns instructions based on agent mode
 func getModeInstructions(mode config.AgentMode) string {

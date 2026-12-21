@@ -18,6 +18,7 @@ import (
 
 	"squadron/agent"
 	"squadron/config"
+	"squadron/config/runtimevars"
 	"squadron/gateway"
 	"squadron/humaninput"
 	"squadron/internal/daemon"
@@ -79,7 +80,7 @@ func runEngage(cmd *cobra.Command, args []string) {
 	}
 
 	if err := applyHome(engageConfigPath); err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 		os.Exit(1)
 	}
 
@@ -93,8 +94,8 @@ func runEngage(cmd *cobra.Command, args []string) {
 			reloadRunningSquadron(pid)
 			return
 		case running:
-			fmt.Fprintf(os.Stderr, "Error: squadron is already running (PID %d).\n", pid)
-			fmt.Fprintln(os.Stderr, "Use 'squadron engage -r' to reload the config, or 'squadron disengage' to stop it.")
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: squadron is already running (PID %d).\n", pid)
+			fmt.Fprintln(redactedWriter(os.Stderr), "Use 'squadron engage -r' to reload the config, or 'squadron disengage' to stop it.")
 			os.Exit(1)
 		case engageReload:
 			fmt.Println("Squadron is not running — ignoring -r and starting it now.")
@@ -102,10 +103,10 @@ func runEngage(cmd *cobra.Command, args []string) {
 	}
 
 	if warning, err := validateConfigDir(engageConfigPath); err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 		os.Exit(1)
 	} else if warning != "" && term.IsTerminal(int(os.Stdin.Fd())) {
-		fmt.Fprintf(os.Stderr, "Warning: %s\n\n", warning)
+		fmt.Fprintf(redactedWriter(os.Stderr), "Warning: %s\n\n", warning)
 		if !promptYesNo("Continue anyway?") {
 			return
 		}
@@ -116,26 +117,26 @@ func runEngage(cmd *cobra.Command, args []string) {
 		// Fresh install on an interactive terminal — run the full wizard.
 		dir, err := RunQuickstart(engageConfigPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 			os.Exit(1)
 		}
 		engageConfigPath = dir
 	}
 
 	if err := EnsureInitialized(engageAutoInit); err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 		os.Exit(1)
 	}
 
 	connectionProfile, err := ensureCommandCenterProfile()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 		os.Exit(1)
 	}
 	if !engageForeground && term.IsTerminal(int(os.Stdout.Fd())) {
 		absConfigPath, err := filepath.Abs(engageConfigPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error resolving config path: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error resolving config path: %v\n", err)
 			os.Exit(1)
 		}
 
@@ -145,7 +146,7 @@ func runEngage(cmd *cobra.Command, args []string) {
 		pid, err := daemon.Fork(absConfigPath, nil)
 		if err != nil {
 			sp.Stop()
-			fmt.Fprintf(os.Stderr, "Error starting background process: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error starting background process: %v\n", err)
 			os.Exit(1)
 		}
 
@@ -154,7 +155,7 @@ func runEngage(cmd *cobra.Command, args []string) {
 
 		if !ready.OK {
 			daemon.CleanupFailedFork(absConfigPath)
-			fmt.Fprintf(os.Stderr, "Error: %s\n", ready.Error)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: %s\n", ready.Error)
 			os.Exit(1)
 		}
 
@@ -192,46 +193,69 @@ func runEngage(cmd *cobra.Command, args []string) {
 		sharedStores *store.Bundle
 		mcpServer    *mcphost.Server
 	)
-	hostCfg, hostErr := config.LoadMCPHost(engageConfigPath)
-	if hostErr != nil {
-		log.Printf("Warning: MCP host not started: %v", hostErr)
+	var mcpMu sync.Mutex
+	mcpDeps := mcphost.Deps{
+		Config: func() *config.Config {
+			if sharedClient == nil {
+				return nil
+			}
+			return sharedClient.GetConfig()
+		},
+		Stores: func() *store.Bundle { return sharedStores },
+		RunURL: func(id string) string {
+			if sharedClient == nil {
+				return ""
+			}
+			return sharedClient.RunURL(id)
+		},
+		RunMission: func(name string, inputs map[string]string, threadID string) (string, string, error) {
+			if sharedClient == nil {
+				return "", "", fmt.Errorf("squadron is still starting up")
+			}
+			return sharedClient.RunMissionDirect(name, inputs, threadID)
+		},
+		ReloadConfig: func() error {
+			if sharedClient == nil {
+				return fmt.Errorf("squadron is still starting up")
+			}
+			return sharedClient.ReloadConfig()
+		},
+		Version:    Version,
+		ConfigPath: engageConfigPath,
 	}
-	if hostCfg != nil && hostCfg.Enabled {
-		mcpDeps := mcphost.Deps{
-			Config: func() *config.Config {
-				if sharedClient == nil {
-					return nil
-				}
-				return sharedClient.GetConfig()
-			},
-			Stores: func() *store.Bundle { return sharedStores },
-			RunURL: func(id string) string {
-				if sharedClient == nil {
-					return ""
-				}
-				return sharedClient.RunURL(id)
-			},
-			RunMission: func(name string, inputs map[string]string, threadID string) (string, string, error) {
-				if sharedClient == nil {
-					return "", "", fmt.Errorf("squadron is still starting up")
-				}
-				return sharedClient.RunMissionDirect(name, inputs, threadID)
-			},
-			ReloadConfig: func() error {
-				if sharedClient == nil {
-					return fmt.Errorf("squadron is still starting up")
-				}
-				return sharedClient.ReloadConfig()
-			},
-			Version:    Version,
-			ConfigPath: engageConfigPath,
+	mcpSrv := mcphost.NewServer(mcpDeps)
+	startMCPHost := func(variablesSynced bool) error {
+		mcpMu.Lock()
+		defer mcpMu.Unlock()
+		if mcpServer != nil {
+			return nil
 		}
-		mcpSrv := mcphost.NewServer(mcpDeps)
-		var err error
-		mcpServer, err = mcphost.StartStreamableHTTP(mcpSrv, hostCfg.Port, hostCfg.Secret)
+		hostCfg, err := config.LoadMCPHost(engageConfigPath)
 		if err != nil {
-			log.Printf("Warning: MCP host failed to start: %v", err)
+			return err
 		}
+		if hostCfg == nil || !hostCfg.Enabled {
+			return nil
+		}
+		if hostCfg.RequiresRuntimeVars() && !variablesSynced {
+			return nil
+		}
+		if hostCfg.RequiresAuthentication() {
+			secret, err := hostCfg.ResolveSecret()
+			if err != nil {
+				return fmt.Errorf("mcp host credential unavailable: %w", err)
+			}
+			if secret == "" {
+				return fmt.Errorf("mcp host credential is empty")
+			}
+			mcpServer, err = mcphost.StartStreamableHTTPWithSecret(mcpSrv, hostCfg.Port, hostCfg.ResolveSecret)
+		} else {
+			mcpServer, err = mcphost.StartStreamableHTTP(mcpSrv, hostCfg.Port, "")
+		}
+		return err
+	}
+	if err := startMCPHost(false); err != nil {
+		log.Printf("Warning: MCP host not started: %v", err)
 	}
 
 	// Best-effort load — missing vars or partial validation errors don't stop
@@ -255,7 +279,7 @@ func runEngage(cmd *cobra.Command, args []string) {
 		if _, err := gateway.EnsureInstalled(cfg.Gateway.Name, cfg.Gateway.Version, cfg.Gateway.Source); err != nil {
 			wrapped := fmt.Errorf("gateway %q failed to install: %w", cfg.Gateway.Name, err)
 			daemon.SignalFailed(engageConfigPath, wrapped)
-			fmt.Fprintf(os.Stderr, "Error: %v\n", wrapped)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", wrapped)
 			os.Exit(1)
 		}
 	}
@@ -269,7 +293,7 @@ func runEngage(cmd *cobra.Command, args []string) {
 	stores, err := store.NewBundle(storageConfig)
 	if err != nil {
 		daemon.SignalFailed(engageConfigPath, fmt.Errorf("could not open storage: %w", err))
-		fmt.Fprintf(os.Stderr, "Error opening store: %v\n", err)
+		fmt.Fprintf(redactedWriter(os.Stderr), "Error opening store: %v\n", err)
 		os.Exit(1)
 	}
 	defer stores.Close()
@@ -280,7 +304,7 @@ func runEngage(cmd *cobra.Command, args []string) {
 	}
 	client := wsbridge.NewClient(cfg, cfgErr == nil, cfgErrMsg, engageConfigPath, stores, Version)
 	if err := client.ConfigureWorkerIdentity(connectionProfile); err != nil {
-		fmt.Fprintf(os.Stderr, "Error configuring worker identity: %v\n", err)
+		fmt.Fprintf(redactedWriter(os.Stderr), "Error configuring worker identity: %v\n", err)
 		os.Exit(1)
 	}
 
@@ -297,17 +321,32 @@ func runEngage(cmd *cobra.Command, args []string) {
 	// be on disk; any failure here means the user has a broken setup
 	// they need to see, not a silent half-running daemon.
 	var gatewayMgr *gateway.Manager
+	var startGateway func(*config.Gateway) error
 	if cfgErr == nil && cfg != nil && cfg.Gateway != nil {
 		gatewayMgr = gateway.NewManager(stores, notifier, client.HumanInputListener())
 		gatewayMgr.RunURL = client.RunURL
-		if err := gatewayMgr.Start(context.Background(), gateway.Config{
-			Name:     cfg.Gateway.Name,
-			Source:   cfg.Gateway.Source,
-			Version:  cfg.Gateway.Version,
-			Settings: cfg.Gateway.Settings,
-		}); err != nil {
-			fmt.Fprintf(os.Stderr, "Error: gateway %q failed to start: %v\n", cfg.Gateway.Name, err)
-			os.Exit(1)
+		startGateway = func(gatewayCfg *config.Gateway) error {
+			settings, err := gatewayCfg.ResolveSettings()
+			if err != nil {
+				return fmt.Errorf("gateway credentials unavailable: %w", err)
+			}
+			err = gatewayMgr.Start(context.Background(), gateway.Config{
+				Name: gatewayCfg.Name, Source: gatewayCfg.Source, Version: gatewayCfg.Version, Settings: settings,
+			})
+			if err != nil {
+				if gatewayCfg.UsesCredentials() {
+					return fmt.Errorf("gateway %q failed to start with credentials", gatewayCfg.Name)
+				}
+				return fmt.Errorf("gateway failed to start: %s", runtimevars.Redact(err.Error()))
+			}
+			return nil
+		}
+		// Workspace-backed settings are not available until the first sync.
+		if !cfg.Gateway.RequiresRuntimeVars() {
+			if err := startGateway(cfg.Gateway); err != nil {
+				fmt.Fprintf(redactedWriter(os.Stderr), "Error: gateway %q failed to start: %v\n", cfg.Gateway.Name, err)
+				os.Exit(1)
+			}
 		}
 	}
 	defer func() {
@@ -333,6 +372,18 @@ func runEngage(cmd *cobra.Command, args []string) {
 	// Command Center may supply model connections after startup. When the
 	// initial config is incomplete, recover as soon as a reload succeeds.
 	recoverOrphans := startOrphanRecoveryOnce(client.ResumeOrphanedMissions)
+
+	client.OnVariablesSynced = func() error { return startMCPHost(true) }
+	client.OnConfigPrepared = func(newCfg *config.Config) error {
+		if startGateway == nil {
+			return nil
+		}
+		if newCfg.Gateway == nil {
+			gatewayMgr.Stop()
+			return nil
+		}
+		return startGateway(newCfg.Gateway)
+	}
 
 	client.OnConfigLoaded = func(newCfg *config.Config) {
 		concurrency.UpdateConfig(newCfg)
@@ -452,9 +503,11 @@ func runEngage(cmd *cobra.Command, args []string) {
 	client.Close()
 
 	squadronmcp.CloseAll() // close MCP clients before stopping the host
+	mcpMu.Lock()
 	if mcpServer != nil {
 		mcpServer.Shutdown()
 	}
+	mcpMu.Unlock()
 }
 
 func startOrphanRecoveryOnce(recoverMissions func()) func() {
@@ -473,7 +526,7 @@ func isContainer() bool {
 func reloadRunningSquadron(pid int) {
 	absConfigPath, err := filepath.Abs(engageConfigPath)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error resolving config path: %v\n", err)
+		fmt.Fprintf(redactedWriter(os.Stderr), "Error resolving config path: %v\n", err)
 		os.Exit(1)
 	}
 
@@ -482,7 +535,7 @@ func reloadRunningSquadron(pid int) {
 	daemon.ClearReady(absConfigPath)
 
 	if _, err := daemon.Reload(absConfigPath); err != nil {
-		fmt.Fprintf(os.Stderr, "Error signaling squadron (PID %d): %v\n", pid, err)
+		fmt.Fprintf(redactedWriter(os.Stderr), "Error signaling squadron (PID %d): %v\n", pid, err)
 		os.Exit(1)
 	}
 
@@ -491,8 +544,8 @@ func reloadRunningSquadron(pid int) {
 	sp.Stop()
 
 	if !ready.OK {
-		fmt.Fprintf(os.Stderr, "Config reload failed: %s\n", ready.Error)
-		fmt.Fprintf(os.Stderr, "Squadron is still running with the previous config (PID %d). Fix the error above and re-run 'squadron engage'.\n", pid)
+		fmt.Fprintf(redactedWriter(os.Stderr), "Config reload failed: %s\n", ready.Error)
+		fmt.Fprintf(redactedWriter(os.Stderr), "Squadron is still running with the previous config (PID %d). Fix the error above and re-run 'squadron engage'.\n", pid)
 		os.Exit(1)
 	}
 

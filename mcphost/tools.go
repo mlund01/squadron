@@ -99,11 +99,11 @@ func registerTools(srv *server.MCPServer, h *handlers) {
 
 	// Variables
 	srv.AddTool(mcp.NewTool("list_vars",
-		mcp.WithDescription("List all configuration variables. Secret values are masked."),
+		mcp.WithDescription("List configuration variable metadata and whether values are set."),
 	), h.listVars)
 
 	srv.AddTool(mcp.NewTool("get_var",
-		mcp.WithDescription("Get a single configuration variable. Secret values are masked."),
+		mcp.WithDescription("Get metadata and set-state for a configuration variable."),
 		mcp.WithString("name", mcp.Required(), mcp.Description("Variable name")),
 	), h.getVar)
 

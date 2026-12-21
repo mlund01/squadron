@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"log"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/mlund01/squadron-wire/protocol"
 
 	"squadron/aitools"
+	"squadron/config/runtimevars"
 	"squadron/llm"
 	"squadron/streamers"
 )
@@ -18,7 +20,7 @@ import (
 // secretPattern matches ${secrets.name} placeholders in tool inputs
 var secretPattern = regexp.MustCompile(`\$\{secrets\.([a-zA-Z_][a-zA-Z0-9_]*)\}`)
 
-// secretInjector replaces ${secrets.name} placeholders with actual values
+// secretInjector rejects protected-value references in model-supplied inputs
 type secretInjector struct {
 	secrets map[string]string
 }
@@ -31,27 +33,23 @@ func newSecretInjector(secrets map[string]string) *secretInjector {
 	return &secretInjector{secrets: secrets}
 }
 
-// Inject replaces all ${secrets.name} placeholders with actual values
-// Returns error if an unknown secret is referenced
+// Inject rejects model-selected secret substitutions. Credentials must be
+// configured on an explicitly approved connection instead.
 func (si *secretInjector) Inject(input string) (string, error) {
-	var lastErr error
-	result := secretPattern.ReplaceAllStringFunc(input, func(match string) string {
-		// Extract secret name from ${secrets.name}
-		submatches := secretPattern.FindStringSubmatch(match)
-		if len(submatches) < 2 {
-			return match
-		}
-		secretName := submatches[1]
+	if secretPattern.MatchString(input) {
+		return "", fmt.Errorf("protected values cannot be substituted into tool arguments")
+	}
+	return input, nil
+}
 
-		value, ok := si.secrets[secretName]
-		if !ok {
-			lastErr = fmt.Errorf("unknown secret: %s", secretName)
-			return match // Keep placeholder if not found
+func (si *secretInjector) Sanitize(result string) string {
+	result = runtimevars.Redact(result)
+	for _, value := range si.secrets {
+		if value != "" {
+			result = strings.ReplaceAll(result, value, "[REDACTED]")
 		}
-		return value
-	})
-
-	return result, lastErr
+	}
+	return result
 }
 
 // llmSession defines the interface for LLM session operations needed by the orchestrator
@@ -136,7 +134,29 @@ func (o *orchestrator) processTurn(ctx context.Context, input string, resume boo
 		var resp *llm.ChatResponse
 		var err error
 
-		relay := newReasoningRelay(o.streamer.ReasoningStarted, o.streamer.PublishReasoningChunk, o.streamer.ReasoningCompleted)
+		extraSecrets := make([]string, 0, len(o.secretInjector.secrets))
+		for _, value := range o.secretInjector.secrets {
+			extraSecrets = append(extraSecrets, value)
+		}
+		answerRedactor := runtimevars.NewStreamRedactor(extraSecrets)
+		reasoningRedactor := runtimevars.NewStreamRedactor(extraSecrets)
+		relay := newReasoningRelay(o.streamer.ReasoningStarted,
+			func(chunk string) {
+				if safe := reasoningRedactor.Write(chunk); safe != "" {
+					o.streamer.PublishReasoningChunk(safe)
+				}
+			},
+			func() {
+				if safe := reasoningRedactor.Flush(); safe != "" {
+					o.streamer.PublishReasoningChunk(safe)
+				}
+				o.streamer.ReasoningCompleted()
+			})
+		flushAnswer := func() {
+			if safe := answerRedactor.Flush(); safe != "" {
+				parser.ProcessChunk(safe)
+			}
+		}
 
 		onChunk := func(chunk llm.StreamChunk) {
 			relay.Handle(chunk)
@@ -145,7 +165,9 @@ func (o *orchestrator) processTurn(ctx context.Context, input string, resume boo
 				// the parser sees it — the agent ANSWER protocol shouldn't
 				// be tangled up in a reasoning span.
 				relay.Close()
-				parser.ProcessChunk(chunk.Content)
+				if safe := answerRedactor.Write(chunk.Content); safe != "" {
+					parser.ProcessChunk(safe)
+				}
 			}
 		}
 
@@ -247,6 +269,7 @@ func (o *orchestrator) processTurn(ctx context.Context, input string, resume boo
 			}
 			if err := o.budget.RecordUsage(resp.Usage.Total(), turnCost); err != nil {
 				relay.Close()
+				flushAnswer()
 				parser.Finish()
 				o.streamer.Error(err)
 				return ChatResult{}, err
@@ -271,6 +294,7 @@ func (o *orchestrator) processTurn(ctx context.Context, input string, resume boo
 		}
 
 		relay.Close()
+		flushAnswer()
 		parser.Finish()
 
 		if err != nil {
@@ -453,7 +477,11 @@ func (o *orchestrator) processTurn(ctx context.Context, input string, resume boo
 			// Write-ahead: record tool call before execution
 			var toolRecordID string
 			if o.sessionLogger != nil && o.sessionID != "" {
-				toolRecordID, _ = o.sessionLogger.StartToolCall(o.taskID, o.sessionID, tc.ID, tc.Name, injectedInput)
+				var recordErr error
+				toolRecordID, recordErr = o.sessionLogger.StartToolCall(o.taskID, o.sessionID, tc.ID, tc.Name, injectedInput)
+				if recordErr != nil {
+					return ChatResult{}, fmt.Errorf("record tool call: %w", recordErr)
+				}
 			}
 
 			if o.eventLogger != nil {
@@ -470,7 +498,7 @@ func (o *orchestrator) processTurn(ctx context.Context, input string, resume boo
 			} else {
 				rawResult = tool.Call(ctx, injectedInput)
 			}
-			result := MaybeInterrupted(ctx, rawResult)
+			result := o.secretInjector.Sanitize(MaybeInterrupted(ctx, rawResult))
 
 			if o.eventLogger != nil {
 				o.eventLogger.LogEvent("agent_tool_result", map[string]any{
@@ -481,9 +509,13 @@ func (o *orchestrator) processTurn(ctx context.Context, input string, resume boo
 
 			// Complete the tool call record with result
 			if toolRecordID != "" && o.sessionLogger != nil {
-				o.sessionLogger.CompleteToolCall(toolRecordID, result)
+				if err := o.sessionLogger.CompleteToolCall(toolRecordID, result); err != nil {
+					return ChatResult{}, fmt.Errorf("record tool result: %w", err)
+				}
 			} else if o.sessionLogger != nil && o.sessionID != "" {
-				o.sessionLogger.StoreToolResult(o.taskID, o.sessionID, tc.ID, tc.Name, injectedInput, result, toolStart, time.Now())
+				if err := o.sessionLogger.StoreToolResult(o.taskID, o.sessionID, tc.ID, tc.Name, injectedInput, result, toolStart, time.Now()); err != nil {
+					return ChatResult{}, fmt.Errorf("record tool result: %w", err)
+				}
 			}
 
 			// Apply result interception for large results

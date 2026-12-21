@@ -380,12 +380,18 @@ mcp_host {
 }
 `,
 			})
+			config.ReplaceRuntimeVars(map[string]string{"host_secret": "s3cret"})
+			DeferCleanup(func() { config.ReplaceRuntimeVars(nil) })
 			hostCfg, err := config.LoadMCPHost(dir)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(hostCfg).NotTo(BeNil())
 			Expect(hostCfg.Enabled).To(BeTrue())
 			Expect(hostCfg.Port).To(Equal(9100))
-			Expect(hostCfg.Secret).To(Equal("s3cret"))
+			Expect(hostCfg.RequiresRuntimeVars()).To(BeTrue())
+			Expect(hostCfg.Secret).NotTo(ContainSubstring("s3cret"))
+			resolved, err := hostCfg.ResolveSecret()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(resolved).To(Equal("s3cret"))
 		})
 
 		It("resolves template interpolation", func() {
@@ -398,10 +404,14 @@ mcp_host {
   secret  = "${vars.host_secret}-suffix"
 }
 `)
+			config.ReplaceRuntimeVars(map[string]string{"host_secret": "abc"})
+			DeferCleanup(func() { config.ReplaceRuntimeVars(nil) })
 			hostCfg, err := config.LoadMCPHost(dir)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(hostCfg).NotTo(BeNil())
-			Expect(hostCfg.Secret).To(Equal("abc-suffix"))
+			resolved, err := hostCfg.ResolveSecret()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(resolved).To(Equal("abc-suffix"))
 			Expect(hostCfg.Port).To(Equal(8090)) // default applied
 		})
 

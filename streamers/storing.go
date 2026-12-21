@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"squadron/config/runtimevars"
 	"squadron/store"
 
 	"github.com/mlund01/squadron-wire/protocol"
@@ -45,6 +46,11 @@ func (h *StoringMissionHandler) storeEvent(eventType protocol.MissionEventType, 
 	dataJSON, err := json.Marshal(data)
 	if err != nil {
 		log.Printf("StoringMissionHandler: marshal event data: %v", err)
+		return
+	}
+	dataJSON, err = runtimevars.RedactJSON(dataJSON)
+	if err != nil {
+		log.Printf("StoringMissionHandler: redact event data: %v", err)
 		return
 	}
 
@@ -401,11 +407,11 @@ func (h *StoringMissionHandler) RouteChosen(routerTask string, targetTask string
 // =============================================================================
 
 type storingChatHandler struct {
-	inner      ChatHandler
-	parent     *StoringMissionHandler
-	taskName   string
-	agentName  string
-	sessionKey string
+	inner        ChatHandler
+	parent       *StoringMissionHandler
+	taskName     string
+	agentName    string
+	sessionKey   string
 	reasoningBuf strings.Builder
 	answerBuf    strings.Builder
 }

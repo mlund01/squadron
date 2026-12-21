@@ -17,6 +17,7 @@ import (
 	"squadron/agent"
 	"squadron/config"
 	"squadron/config/runtimemodels"
+	"squadron/config/runtimevars"
 	"squadron/mission"
 	missionruntime "squadron/mission/runtime"
 	"squadron/notification"
@@ -95,7 +96,7 @@ func (c *Client) handleSyncModelConnections(env *protocol.Envelope) (*protocol.E
 }
 
 type syncVariablesPayload struct {
-	Values map[string]string `json:"values"`
+	Values map[string]json.RawMessage `json:"values"`
 }
 
 func (c *Client) handleSyncVariables(env *protocol.Envelope) (*protocol.Envelope, error) {
@@ -104,7 +105,58 @@ func (c *Client) handleSyncVariables(env *protocol.Envelope) (*protocol.Envelope
 		return nil, fmt.Errorf("decode sync_variables: %w", err)
 	}
 
-	config.ReplaceRuntimeVars(payload.Values)
+	values := make(map[string]runtimevars.Value, len(payload.Values))
+	for name, raw := range payload.Values {
+		var legacy string
+		if err := json.Unmarshal(raw, &legacy); err == nil && string(raw) != "null" {
+			values[name] = runtimevars.Value{Value: legacy, Secret: true}
+			continue
+		}
+		var entry struct {
+			Value  *string `json:"value"`
+			Secret *bool   `json:"secret"`
+		}
+		if err := json.Unmarshal(raw, &entry); err != nil || entry.Value == nil {
+			return nil, fmt.Errorf("invalid synchronized value for variable %q", name)
+		}
+		secret := true
+		if entry.Secret != nil {
+			secret = *entry.Secret
+		}
+		values[name] = runtimevars.Value{Value: *entry.Value, Secret: secret}
+	}
+	// Protect undeclared and declared-secret names before publishing the new
+	// snapshot. Existing missions may still be running while config reloads.
+	variables, err := config.LoadVariableDeclarations(c.configPath, values)
+	if err != nil {
+		c.cfgMu.Lock()
+		c.cfgReady, c.cfgError = false, "variable declarations are unavailable"
+		c.cfgMu.Unlock()
+		c.NotifyConfigReloaded(fmt.Errorf("variable declarations are unavailable"))
+		return nil, nil
+	}
+	declared := make(map[string]bool)
+	for _, variable := range variables {
+		wasPublic, exists := declared[variable.Name]
+		declared[variable.Name] = !variable.Secret && (!exists || wasPublic)
+	}
+	var protectedNames []string
+	for name := range values {
+		if public, ok := declared[name]; !ok || !public {
+			protectedNames = append(protectedNames, name)
+		}
+	}
+	runtimevars.ProtectNames(protectedNames)
+	config.ReplaceTypedRuntimeVars(values)
+	if c.OnVariablesSynced != nil {
+		if err := c.OnVariablesSynced(); err != nil {
+			c.cfgMu.Lock()
+			c.cfgReady, c.cfgError = false, err.Error()
+			c.cfgMu.Unlock()
+			c.NotifyConfigReloaded(err)
+			return nil, nil
+		}
+	}
 	if err := c.ReloadConfig(); err != nil {
 		c.cfgMu.Lock()
 		c.cfgReady = false

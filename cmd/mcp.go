@@ -82,14 +82,15 @@ chat runs to fail with a pointer to this command.`,
 		fmt.Printf("Checking mcp %q (%s)...\n", name, spec.URL)
 		probeCtx, probeCancel := context.WithTimeout(cmd.Context(), probeTimeout)
 		_, probeErr := squadronmcp.LoadWithContext(probeCtx, name, squadronmcp.Spec{
-			Command: spec.Command,
-			URL:     spec.URL,
-			Headers: spec.Headers,
-			Source:  spec.Source,
-			Version: spec.Version,
-			Entry:   spec.Entry,
-			Args:    spec.Args,
-			Env:     spec.Env,
+			Command:           spec.Command,
+			URL:               spec.URL,
+			Headers:           spec.Headers,
+			Source:            spec.Source,
+			Version:           spec.Version,
+			Entry:             spec.Entry,
+			Args:              spec.Args,
+			Env:               spec.Env,
+			ResolveCredential: spec.ResolveCredential,
 		})
 		probeCancel()
 
@@ -113,7 +114,10 @@ chat runs to fail with a pointer to this command.`,
 		clientSecret, _ := cmd.Flags().GetString("client-secret")
 		if clientID == "" && spec.ClientID != "" {
 			clientID = spec.ClientID
-			clientSecret = spec.ClientSecret
+			clientSecret, err = spec.ResolveCredential(spec.ClientSecret)
+			if err != nil {
+				return err
+			}
 		}
 		if clientID != "" {
 			if err := oauth.SaveClientCredentials(name, oauth.ClientCredentials{
@@ -247,14 +251,15 @@ func probeServers(servers []config.MCPServer, sp *spinner) map[string]probeResul
 			defer cancel()
 
 			_, loadErr := squadronmcp.LoadWithContext(ctx, s.Name, squadronmcp.Spec{
-				Command: s.Command,
-				URL:     s.URL,
-				Headers: s.Headers,
-				Source:  s.Source,
-				Version: s.Version,
-				Entry:   s.Entry,
-				Args:    s.Args,
-				Env:     s.Env,
+				Command:           s.Command,
+				URL:               s.URL,
+				Headers:           s.Headers,
+				Source:            s.Source,
+				Version:           s.Version,
+				Entry:             s.Entry,
+				Args:              s.Args,
+				Env:               s.Env,
+				ResolveCredential: s.ResolveCredential,
 			})
 
 			var pr probeResult

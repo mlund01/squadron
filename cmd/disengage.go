@@ -20,7 +20,7 @@ var disengageCmd = &cobra.Command{
 This is the counterpart to 'squadron engage'.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		if err := applyHome(disengageConfigPath); err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 			os.Exit(1)
 		}
 
@@ -30,7 +30,7 @@ This is the counterpart to 'squadron engage'.`,
 		if running {
 			fmt.Printf("Stopping Squadron (PID %d)...\n", pid)
 			if err := daemon.Stop(disengageConfigPath); err != nil {
-				fmt.Fprintf(os.Stderr, "Error stopping process: %v\n", err)
+				fmt.Fprintf(redactedWriter(os.Stderr), "Error stopping process: %v\n", err)
 			}
 			didSomething = true
 		}
@@ -38,7 +38,7 @@ This is the counterpart to 'squadron engage'.`,
 		// Remove system service if one exists
 		if daemon.ServiceInstalled() {
 			if err := daemon.UninstallService(); err != nil {
-				fmt.Fprintf(os.Stderr, "Error removing system service: %v\n", err)
+				fmt.Fprintf(redactedWriter(os.Stderr), "Error removing system service: %v\n", err)
 			} else {
 				fmt.Println("System service removed.")
 			}

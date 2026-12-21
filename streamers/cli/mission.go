@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/mlund01/squadron-wire/protocol"
+	"squadron/config/runtimevars"
 	"squadron/streamers"
 )
 
@@ -49,7 +50,7 @@ func (s *MissionHandler) TaskCompleted(taskName string) {
 func (s *MissionHandler) TaskFailed(taskName string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	fmt.Printf("\n%s%s[Task '%s' FAILED: %v]%s\n", ColorBold, ColorRed, taskName, err, ColorReset)
+	fmt.Printf("\n%s%s[Task '%s' FAILED: %s]%s\n", ColorBold, ColorRed, taskName, runtimevars.Redact(fmt.Sprint(err)), ColorReset)
 }
 
 func (s *MissionHandler) CommanderReasoningStarted(taskName string) {
@@ -179,13 +180,13 @@ func (s *MissionHandler) IterationCompleted(taskName string, index int) {
 func (s *MissionHandler) IterationFailed(taskName string, index int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	fmt.Printf("  [%s][%d] FAILED: %v\n", taskName, index, err)
+	fmt.Printf("  [%s][%d] FAILED: %s\n", taskName, index, runtimevars.Redact(fmt.Sprint(err)))
 }
 
 func (s *MissionHandler) IterationRetrying(taskName string, index int, attempt int, maxRetries int, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	fmt.Printf("  [%s][%d] Retrying (%d/%d): %v\n", taskName, index, attempt, maxRetries, err)
+	fmt.Printf("  [%s][%d] Retrying (%d/%d): %s\n", taskName, index, attempt, maxRetries, runtimevars.Redact(fmt.Sprint(err)))
 }
 
 func (s *MissionHandler) IterationReasoning(taskName string, index int, content string) {
@@ -199,7 +200,6 @@ func (s *MissionHandler) IterationAnswer(taskName string, index int, content str
 	defer s.mu.Unlock()
 	fmt.Printf("  [%s][%d] Answer: %s\n", taskName, index, truncate(content, 100))
 }
-
 
 // truncate shortens a string to max length, adding ellipsis if needed
 func truncate(s string, max int) string {
@@ -236,7 +236,7 @@ func (s *agentHandler) Goodbye() {
 func (s *agentHandler) Error(err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	fmt.Printf("%s    [%s/%s] Error: %v%s\n", ColorLightBrown, s.taskName, s.agentName, err, ColorReset)
+	fmt.Printf("%s    [%s/%s] Error: %s%s\n", ColorLightBrown, s.taskName, s.agentName, runtimevars.Redact(fmt.Sprint(err)), ColorReset)
 }
 
 func (s *agentHandler) Thinking() {

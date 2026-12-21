@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	goplugin "github.com/hashicorp/go-plugin"
 
 	"github.com/mlund01/squadron-sdk"
@@ -32,6 +35,19 @@ type ToolProvider interface {
 
 type sdkProviderWrapper struct {
 	impl squadron.ToolProvider
+}
+
+// CredentialSettings fails closed for plugins that do not declare credentials.
+func (w *sdkProviderWrapper) CredentialSettings() ([]string, error) {
+	provider, ok := w.impl.(interface{ CredentialSettings() ([]string, error) })
+	if !ok {
+		return nil, nil
+	}
+	names, err := provider.CredentialSettings()
+	if status.Code(err) == codes.Unimplemented {
+		return nil, nil
+	}
+	return names, err
 }
 
 func (w *sdkProviderWrapper) Configure(settings map[string]string) error {

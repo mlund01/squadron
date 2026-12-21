@@ -144,3 +144,39 @@ variable "region" { default = "local" }
 		Expect(config.LoadVars()).To(Equal(map[string]string{"api_key": "stored"}))
 	})
 })
+
+var _ = Describe("typed workspace variable synchronization", func() {
+	BeforeEach(func() { runtimevars.Replace(nil) })
+	AfterEach(func() { runtimevars.Replace(nil) })
+	It("retains sensitivity and defaults missing metadata to secret", func() {
+		dir := GinkgoT().TempDir()
+		Expect(os.WriteFile(filepath.Join(dir, "variables.hcl"), []byte("variable \"region\" { default = \"local\" }"), 0600)).To(Succeed())
+		client := NewClient(&config.Config{}, false, "waiting for variables", dir, nil, "test")
+		env, err := protocol.NewEvent("sync_variables", map[string]any{"values": map[string]any{
+			"region":  map[string]any{"value": "west", "secret": false},
+			"token":   map[string]any{"value": "private", "secret": true},
+			"legacy":  "legacy-value",
+			"unknown": map[string]any{"value": "unknown-value"},
+		}})
+		Expect(err).NotTo(HaveOccurred())
+		_, err = client.handleSyncVariables(env)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(runtimevars.Sensitivity()).To(Equal(map[string]bool{"region": false, "token": true, "legacy": true, "unknown": true}))
+	})
+})
+
+var _ = Describe("malformed workspace variable synchronization", func() {
+	It("does not install a partially decoded snapshot", func() {
+		runtimevars.Replace(map[string]string{"existing": "value"})
+		defer runtimevars.Replace(nil)
+		client := NewClient(&config.Config{}, false, "", GinkgoT().TempDir(), nil, "test")
+		env, err := protocol.NewEvent("sync_variables", map[string]any{"values": map[string]any{
+			"good": map[string]any{"value": "ok", "secret": false},
+			"bad":  map[string]any{"secret": false},
+		}})
+		Expect(err).NotTo(HaveOccurred())
+		_, err = client.handleSyncVariables(env)
+		Expect(err).To(HaveOccurred())
+		Expect(runtimevars.LoadAll()).To(Equal(map[string]string{"existing": "value"}))
+	})
+})

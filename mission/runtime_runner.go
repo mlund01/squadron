@@ -15,6 +15,7 @@ import (
 	"github.com/zclconf/go-cty/cty"
 
 	"squadron/config"
+	"squadron/config/runtimevars"
 	"squadron/llm"
 	missionruntime "squadron/mission/runtime"
 	"squadron/store"
@@ -516,11 +517,24 @@ func (b *runtimeTaskSessionBuilder) BuildTaskModelSession(ctx context.Context, d
 type runtimeCredentialBroker struct{ secrets map[string]string }
 
 func (b *runtimeCredentialBroker) AuthorizeToolInput(_ context.Context, request missionruntime.ToolCallAuthorization) (string, error) {
-	input := request.InputJSON
-	for name, value := range b.secrets {
-		input = strings.ReplaceAll(input, "${secrets."+name+"}", value)
+	// Tool arguments are supplied by the model. They are not an authority to
+	// select a protected value, even when the model guesses a secret name.
+	for name := range b.secrets {
+		if strings.Contains(request.InputJSON, "${secrets."+name+"}") {
+			return "", fmt.Errorf("protected inputs cannot be substituted into tool arguments")
+		}
 	}
-	return input, nil
+	return request.InputJSON, nil
+}
+
+func (b *runtimeCredentialBroker) SanitizeToolOutput(result string) string {
+	result = runtimevars.Redact(result)
+	for _, value := range b.secrets {
+		if value != "" {
+			result = strings.ReplaceAll(result, value, "[REDACTED]")
+		}
+	}
+	return result
 }
 
 type runtimeExecutionObserver struct {

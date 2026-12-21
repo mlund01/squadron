@@ -29,11 +29,11 @@ var missionCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		if err := applyHome(configPath); err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 			os.Exit(1)
 		}
 		if err := EnsureInitialized(missionAutoInit); err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 			os.Exit(1)
 		}
 
@@ -43,14 +43,14 @@ var missionCmd = &cobra.Command{
 		// Load config
 		cfg, err := config.LoadAndValidate(configPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error loading config: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error loading config: %v\n", err)
 			os.Exit(1)
 		}
 
 		// Parse input flags into map
 		inputs, err := parseInputFlags(inputFlags)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error parsing inputs: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error parsing inputs: %v\n", err)
 			os.Exit(1)
 		}
 
@@ -61,7 +61,7 @@ var missionCmd = &cobra.Command{
 		}
 		debugLogger, err := mission.NewDebugLogger(debugDir)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error creating debug logger: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error creating debug logger: %v\n", err)
 			os.Exit(1)
 		}
 		defer debugLogger.Close()
@@ -80,7 +80,7 @@ var missionCmd = &cobra.Command{
 		// Create mission runner
 		runner, err := mission.NewRunner(cfg, configPath, missionName, inputs, runnerOpts...)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "Error: %v\n", err)
 			os.Exit(1)
 		}
 
@@ -94,7 +94,7 @@ var missionCmd = &cobra.Command{
 		err = runner.Run(ctx, streamer)
 		runner.CloseStores()
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "\nMission failed: %v\n", err)
+			fmt.Fprintf(redactedWriter(os.Stderr), "\nMission failed: %v\n", err)
 			os.Exit(1)
 		}
 	},

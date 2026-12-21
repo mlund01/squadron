@@ -610,84 +610,42 @@ func (h *handlers) reloadConfig(_ context.Context, _ mcp.CallToolRequest) (*mcp.
 // Variables
 // =============================================================================
 
-func maskSecret(value string) string {
-	if len(value) <= 4 {
-		return strings.Repeat("•", len(value))
+// variableMetadata never includes values. Runtime-only variables are treated as
+// sensitive because the legacy snapshot does not carry sensitivity metadata.
+func (h *handlers) variableMetadata() []map[string]any {
+	sensitivity := config.RuntimeVarSensitivity()
+	var variables []config.Variable
+	if cfg := h.deps.Config(); cfg != nil {
+		variables = cfg.Variables
 	}
-	return value[:4] + "••••"
+	declared := make(map[string]bool, len(variables))
+	details := make([]map[string]any, 0, len(variables)+len(sensitivity))
+	for _, variable := range variables {
+		declared[variable.Name] = true
+		_, hasOverride := sensitivity[variable.Name]
+		source := "unset"
+		if hasOverride {
+			source = "override"
+		} else if variable.Default != "" {
+			source = "default"
+		}
+		details = append(details, map[string]any{
+			"name": variable.Name, "secret": variable.Secret || sensitivity[variable.Name],
+			"hasValue": hasOverride || variable.Default != "", "source": source,
+		})
+	}
+	for name := range sensitivity {
+		if !declared[name] {
+			details = append(details, map[string]any{
+				"name": name, "secret": true, "hasValue": true, "source": "override",
+			})
+		}
+	}
+	return details
 }
 
 func (h *handlers) listVars(_ context.Context, _ mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	cfg := h.deps.Config()
-
-	fileVars := config.LoadVars()
-
-	var cfgVars []config.Variable
-	if cfg != nil {
-		cfgVars = cfg.Variables
-	}
-
-	type varDetail struct {
-		Name     string `json:"name"`
-		Secret   bool   `json:"secret"`
-		HasValue bool   `json:"hasValue"`
-		Source   string `json:"source"`
-		Value    string `json:"value,omitempty"`
-		Default  string `json:"default,omitempty"`
-	}
-
-	declared := make(map[string]struct{}, len(cfgVars))
-	details := make([]varDetail, 0, len(cfgVars)+len(fileVars))
-	for _, v := range cfgVars {
-		declared[v.Name] = struct{}{}
-		d := varDetail{
-			Name:   v.Name,
-			Secret: v.Secret,
-		}
-
-		if fileVal, ok := fileVars[v.Name]; ok {
-			d.HasValue = true
-			d.Source = "override"
-			if v.Secret {
-				d.Value = maskSecret(fileVal)
-			} else {
-				d.Value = fileVal
-			}
-		} else if v.Default != "" {
-			d.HasValue = true
-			d.Source = "default"
-			d.Default = v.Default
-			if v.Secret {
-				d.Value = maskSecret(v.Default)
-			} else {
-				d.Value = v.Default
-			}
-		} else {
-			d.Source = "unset"
-		}
-
-		details = append(details, d)
-	}
-
-	// Undeclared runtime keys have no `secret` flag; show the full value
-	// like any other non-secret. Declare a `variable` block with
-	// `secret = true` to opt into masking.
-	for name, val := range fileVars {
-		if _, ok := declared[name]; ok {
-			continue
-		}
-		details = append(details, varDetail{
-			Name:     name,
-			Secret:   false,
-			HasValue: true,
-			Source:   "override",
-			Value:    val,
-		})
-	}
-
-	return toolResult(map[string]any{
-		"variables": details,
-	})
+	return toolResult(map[string]any{"variables": h.variableMetadata()})
 }
 
 func (h *handlers) getVar(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -695,66 +653,12 @@ func (h *handlers) getVar(_ context.Context, req mcp.CallToolRequest) (*mcp.Call
 	if name == "" {
 		return mcp.NewToolResultError("name is required"), nil
 	}
-
-	cfg := h.deps.Config()
-
-	fileVars := config.LoadVars()
-
-	// Find variable definition in config
-	var varDef *config.Variable
-	if cfg != nil {
-		for _, v := range cfg.Variables {
-			if v.Name == name {
-				varDef = &v
-				break
-			}
+	for _, detail := range h.variableMetadata() {
+		if detail["name"] == name {
+			return toolResult(detail)
 		}
 	}
-
-	if varDef == nil {
-		// Fall back to the runtime values supplied by Command Center.
-		// Without a declared `secret` flag, return the value unmasked.
-		fileVal, ok := fileVars[name]
-		if !ok {
-			return mcp.NewToolResultError(fmt.Sprintf("variable %q not found", name)), nil
-		}
-		return toolResult(map[string]any{
-			"name":     name,
-			"secret":   false,
-			"hasValue": true,
-			"source":   "override",
-			"value":    fileVal,
-		})
-	}
-
-	result := map[string]any{
-		"name":   varDef.Name,
-		"secret": varDef.Secret,
-	}
-
-	if fileVal, ok := fileVars[varDef.Name]; ok {
-		result["hasValue"] = true
-		result["source"] = "override"
-		if varDef.Secret {
-			result["value"] = maskSecret(fileVal)
-		} else {
-			result["value"] = fileVal
-		}
-	} else if varDef.Default != "" {
-		result["hasValue"] = true
-		result["source"] = "default"
-		result["default"] = varDef.Default
-		if varDef.Secret {
-			result["value"] = maskSecret(varDef.Default)
-		} else {
-			result["value"] = varDef.Default
-		}
-	} else {
-		result["hasValue"] = false
-		result["source"] = "unset"
-	}
-
-	return toolResult(result)
+	return mcp.NewToolResultError(fmt.Sprintf("variable %q not found", name)), nil
 }
 
 // =============================================================================

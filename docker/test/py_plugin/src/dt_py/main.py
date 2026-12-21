@@ -1,4 +1,4 @@
-from squadron_sdk import Squadron
+from squadron_plugin_sdk import Squadron
 
 app = Squadron()
 

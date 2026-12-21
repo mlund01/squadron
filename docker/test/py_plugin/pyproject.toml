@@ -6,10 +6,13 @@ build-backend = "hatchling.build"
 name = "dt_py"
 version = "0.0.1"
 requires-python = ">=3.10"
-dependencies = ["squadron-sdk>=0.1.1"]
+dependencies = ["squadron-plugin-sdk @ git+https://github.com/mlund01/squadron-sdk-py@5e8f89b25be666ecf20d1131577c0349a42b5716"]
 
 [project.scripts]
 dt_py = "dt_py.main:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/dt_py"]
+
+[tool.hatch.metadata]
+allow-direct-references = true

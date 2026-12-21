@@ -2,7 +2,7 @@ name: Docker smoke
 
 on:
   push:
-    branches: [main]
+    branches: [main, v2-basis]
   pull_request:
     branches: [main]
 

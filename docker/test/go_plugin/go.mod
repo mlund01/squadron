@@ -2,7 +2,7 @@ module github.com/mlund01/squadron/docker/test/go_plugin
 
 go 1.24
 
-require github.com/mlund01/squadron-sdk v0.0.31
+require github.com/mlund01/squadron-sdk/v2 v2.0.0-20261221180058-5ed3a25e4676
 
 require (
 	github.com/bahlo/generic-list-go v0.2.0 // indirect

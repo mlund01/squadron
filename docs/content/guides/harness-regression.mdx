@@ -19,6 +19,25 @@ unexecuted evidence test fails the gate. The report records the commit, Go
 version, command, and per-contract result; it does not copy test stdout,
 credentials, or task traces.
 
+Synthetic replay scenarios live in `mission/runtime/testdata/harness/scenarios.json`.
+Each records a task graph, actions, and expected ready set and run state after
+every action. Scenarios can also record synthetic tool inputs and results. The
+restore action reloads the durable checkpoint before the next step. To replay
+one scenario after a failure, run:
+
+```bash
+go test ./mission/runtime -run '^TestHarnessScenarioReplay/restart-and-retry$' -count=1 -v
+```
+
+Replace the scenario name with the failing subtest. Failures identify the step
+and expected and actual state. Add only synthetic, non-sensitive fixture data;
+the fixture version and CI commit identify the exact inputs to replay.
+
+To compare results with an earlier run, save its `harness-contracts.json`
+and run `python3 scripts/harness_regression.py --baseline /path/to/harness-contracts.json`.
+The report lists changed, added, and removed contract results. CI reports link
+back to the workflow run that produced their artifact.
+
 CI runs the full Go suite once and applies the same contract gate to its
 `go test -json` output. Its compact report is uploaded as the
 `harness-contracts` artifact. To add a contract, first add a hermetic test

@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "name": "linear-success",
+      "tasks": [{"Name":"collect"},{"Name":"publish","DependsOn":["collect"]}],
+      "steps": [
+        {"action":"start","ready":["collect"],"run":"running"},
+        {"action":"dispatch","task":"collect","ready":[],"run":"running"},
+        {"action":"complete","task":"collect","ready":["publish"],"run":"running"},
+        {"action":"dispatch","task":"publish","ready":[],"run":"running"},
+        {"action":"complete","task":"publish","ready":[],"run":"completed"}
+      ]
+    },
+    {
+      "name": "ineligible-dispatch",
+      "tasks": [{"Name":"first"},{"Name":"second","DependsOn":["first"]}],
+      "steps": [
+        {"action":"start","ready":["first"],"run":"running"},
+        {"action":"dispatch","task":"second","error":"not ready","ready":["first"],"run":"running"},
+        {"action":"dispatch","task":"first","ready":[],"run":"running"},
+        {"action":"complete","task":"first","ready":["second"],"run":"running"},
+        {"action":"dispatch","task":"second","ready":[],"run":"running"},
+        {"action":"complete","task":"second","ready":[],"run":"completed"}
+      ]
+    },
+    {
+      "name": "restart-and-retry",
+      "tasks": [{"Name":"work","MaxRetries":1}],
+      "steps": [
+        {"action":"start","ready":["work"],"run":"running"},
+        {"action":"dispatch","task":"work","ready":[],"run":"running"},
+        {"action":"restore","ready":[],"run":"running"},
+        {"action":"fail","task":"work","ready":["work"],"run":"running"},
+        {"action":"dispatch","task":"work","ready":[],"run":"running"},
+        {"action":"restore","ready":[],"run":"running"},
+        {"action":"complete","task":"work","ready":[],"run":"completed"}
+      ]
+    },
+    {
+      "name": "partial-tool-trace-recovery",
+      "tasks": [{"Name":"collect"},{"Name":"publish","DependsOn":["collect"]}],
+      "steps": [
+        {"action":"start","ready":["collect"],"run":"running"},
+        {"action":"dispatch","task":"collect","ready":[],"run":"running"},
+        {"action":"record_tool","task":"collect","tool":{"toolUseId":"lookup-1","toolName":"lookup","inputJson":"{\"query\":\"example\"}","status":"completed","result":"synthetic result"},"ready":[],"run":"running"},
+        {"action":"restore","ready":[],"run":"running"},
+        {"action":"expect_tool","task":"collect","tool":{"toolUseId":"lookup-1","toolName":"lookup","inputJson":"{\"query\":\"example\"}","status":"completed","result":"synthetic result"},"ready":[],"run":"running"},
+        {"action":"complete","task":"collect","ready":["publish"],"run":"running"}
+      ]
+    },
+    {
+      "name": "terminal-failure",
+      "tasks": [{"Name":"work"},{"Name":"later","DependsOn":["work"]}],
+      "steps": [
+        {"action":"start","ready":["work"],"run":"running"},
+        {"action":"dispatch","task":"work","ready":[],"run":"running"},
+        {"action":"fail","task":"work","ready":[],"run":"failed"},
+        {"action":"restore","ready":[],"run":"failed"}
+      ]
+    }
+  ]
+}

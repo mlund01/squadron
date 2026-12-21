@@ -11,6 +11,11 @@
     {"id": "retries", "package": "squadron/mission/runtime", "test": "TestCoordinatorFailsMissionWhenRetryPolicyIsExhausted", "invariant": "Exhausted retries terminate the mission."},
     {"id": "human-input", "package": "squadron/mission/runtime", "test": "TestSQLiteHumanInputBoundarySurvivesRestarts", "invariant": "Human-input waits and responses survive SQLite restart."},
     {"id": "cancellation", "package": "squadron/mission/runtime", "test": "TestCoordinatorCancellationReleasesLeaseWithoutFailingAttempt", "invariant": "Cancellation releases a lease without corrupting the attempt."},
-    {"id": "durable-replay", "package": "squadron/mission/runtime", "test": "TestSQLiteRestartAfterPersistedToolResultDoesNotRepeatSideEffect", "invariant": "Restart does not duplicate a persisted tool side effect."}
+    {"id": "durable-replay", "package": "squadron/mission/runtime", "test": "TestSQLiteRestartAfterPersistedToolResultDoesNotRepeatSideEffect", "invariant": "Restart does not duplicate a persisted tool side effect."},
+    {"id": "fixture-linear-success", "package": "squadron/mission/runtime", "test": "TestHarnessScenarioReplay/linear-success", "invariant": "A recorded linear mission completes in dependency order."},
+    {"id": "fixture-ineligible-dispatch", "package": "squadron/mission/runtime", "test": "TestHarnessScenarioReplay/ineligible-dispatch", "invariant": "An invalid recorded dispatch cannot advance the graph."},
+    {"id": "fixture-restart-and-retry", "package": "squadron/mission/runtime", "test": "TestHarnessScenarioReplay/restart-and-retry", "invariant": "A recorded interrupted task recovers, retries, and completes."},
+    {"id": "fixture-partial-tool-trace", "package": "squadron/mission/runtime", "test": "TestHarnessScenarioReplay/partial-tool-trace-recovery", "invariant": "A partial run retains its recorded tool input and result across restart."},
+    {"id": "fixture-terminal-failure", "package": "squadron/mission/runtime", "test": "TestHarnessScenarioReplay/terminal-failure", "invariant": "A failed run remains failed after recovery."}
   ]
 }
